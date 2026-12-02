@@ -319,22 +319,13 @@ func (s *Service) record(t Transaction, key, hash, action string, p Principal, t
 	return s.recordWithView(t, key, hash, action, p, task, viewFor(p, task))
 }
 
-func (s *Service) upsertSubmissionTx(t Transaction, p Principal, operation, payload, migratedComplaintHash string, in Submission, object *Object, missingObjectErr error, beforeSave func(Transaction) error) (TaskView, error) {
+func (s *Service) upsertSubmissionTx(t Transaction, p Principal, operation, payload string, in Submission, object *Object, missingObjectErr error, beforeSave func(Transaction) error) (TaskView, error) {
 	var out TaskView
 	if e := t.Lock(digest([]string{p.Subject, in.Kind, in.ObjectID})); e != nil {
 		return out, e
 	}
 	now := s.now()
 	cached, found, e := replay(t, operation, payload, now)
-	if errors.Is(e, ErrConflict) && migratedComplaintHash != "" {
-		cached, found, e = replay(t, operation, migratedComplaintHash, now)
-	}
-	if errors.Is(e, ErrConflict) && len(in.Evidence) == 0 {
-		// Older receipts hashed omitted evidence as null instead of an empty array.
-		legacy := in
-		legacy.Evidence = nil
-		cached, found, e = replay(t, operation, digest(legacy), now)
-	}
 	if e != nil {
 		return out, e
 	}
@@ -361,9 +352,6 @@ func (s *Service) upsertSubmissionTx(t Transaction, p Principal, operation, payl
 	if errors.Is(e, ErrNotFound) {
 		if object == nil {
 			return out, missingObjectErr
-		}
-		if in.Evidence == nil {
-			in.Evidence = []string{}
 		}
 		if in.Kind == "appeal" {
 			appealed, e := appealedTasks(t, []string{in.PreviousTaskID})
@@ -407,6 +395,9 @@ func (s *Service) upsertSubmissionTx(t Transaction, p Principal, operation, payl
 		}
 		if task.Submission.Category == "" {
 			task.Submission.Category = in.Category
+		}
+		if task.ResourceReceiptID == "" {
+			task.ResourceReceiptID = in.ResourceReceiptID
 		}
 		if in.Reason != task.Submission.Reason {
 			task.Submission.Evidence = append(task.Submission.Evidence, in.Reason)
@@ -495,14 +486,14 @@ func (s *Service) Submit(ctx context.Context, p Principal, key string, in Submis
 			return out, withReason(ErrInput, "invalid_parameter")
 		}
 	}
-	if in.Evidence == nil {
-		in.Evidence = []string{}
-	}
 	if in.Kind == "report" {
 		if in.PreviousTaskID != "" {
 			return out, withReason(ErrInput, "invalid_parameter")
 		}
 		return s.submitReport(ctx, p, key, in)
+	}
+	if in.Evidence == nil {
+		in.Evidence = []string{}
 	}
 	object, e := s.inspect(ctx, p, in.ObjectID)
 	if e != nil {
@@ -511,10 +502,7 @@ func (s *Service) Submit(ctx context.Context, p Principal, key string, in Submis
 	if in.ResourceReceiptID != "" && (object.Kind != "resource" || !keyOK(in.ResourceReceiptID)) {
 		return out, withReason(ErrInput, "invalid_parameter")
 	}
-	if in.Kind == "report" && !object.Visible {
-		return out, ErrNotFound
-	}
-	if in.Kind != "report" && in.Kind != "review" && object.Owner != p.Subject {
+	if in.Kind != "review" && object.Owner != p.Subject {
 		return out, ErrNotFound
 	}
 	if in.Kind == "edit_request" && strings.TrimSpace(in.ProposedBody) == "" {
@@ -539,7 +527,7 @@ func (s *Service) Submit(ctx context.Context, p Principal, key string, in Submis
 	h := submissionDigest(in)
 	err := s.tx(ctx, func(t Transaction) error {
 		var txErr error
-		out, txErr = s.upsertSubmissionTx(t, p, rk, h, "", in, &object, ErrUnavailable, nil)
+		out, txErr = s.upsertSubmissionTx(t, p, rk, h, in, &object, ErrUnavailable, nil)
 		return txErr
 	})
 	return out, err
@@ -773,7 +761,6 @@ func (s *Service) SetPolicy(ctx context.Context, p Principal, key string, policy
 	if !keyOK(key) {
 		return withReason(ErrInput, "invalid_parameter")
 	}
-	legacyHash := digest(policy)
 	if !keyOK(policy.SchoolID) || !slices.Contains([]string{"course", "mentor", "reply", "resource"}, policy.Kind) || !validPolicyMode(policy.Kind, policy.Mode) {
 		return withReason(ErrInput, "invalid_parameter")
 	}
@@ -793,7 +780,7 @@ func (s *Service) SetPolicy(ctx context.Context, p Principal, key string, policy
 		}
 		cached, err := t.Replay(replayKey)
 		if err == nil && s.now().Before(cached.Until) {
-			if cached.Digest != requestHash && cached.Digest != legacyHash {
+			if cached.Digest != requestHash {
 				return withReason(ErrConflict, "idempotency_mismatch")
 			}
 			return nil

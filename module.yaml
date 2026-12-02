@@ -24,7 +24,7 @@ scenario_tests:
     - privacy_events_test.go#TestDecisionProjectionHidesEnrollmentEvidenceAndSignedState
     - batch_validation_runtime_test.go#TestInputValidationFeedbackClockDownloadAuditAndCheckRuntime
   CM-01:
-    - submission_replay_test.go#TestSubmissionReplaysLegacyNilEvidence
+    - submission_replay_test.go#TestSubmissionUsesCanonicalEvidenceDigest
     - complaints_test.go#TestResourceComplaintPortDeduplicatesRetriesAndRejectsPublicBypass
     - teacher_homepage_complaint_test.go#TestResourceComplaintRetentionWaitsForHoldsAndAppealThenQueuesCleanup
     - integration_test.go#TestPendingReportMergesEvidenceAndAuthorRequestsAreScoped
@@ -116,7 +116,7 @@ scenario_tests:
   CM-22:
     - violation_categories_test.go#TestFixedCategoriesAndRequiredOtherReason
   CM-23:
-    - violation_categories_test.go#TestFixedCategoryMigrationQueueAndComplaintReplay
+    - violation_categories_test.go#TestFixedCategoryMigrationPreservesComplaintAndQueue
   CM-24:
     - teacher_homepage_complaint_test.go#TestTeacherHomepageComplaintQueueAndScope
     - teacher_homepage_complaint_test.go#TestTeacherHomepageComplaintRetention

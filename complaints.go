@@ -30,8 +30,8 @@ func (s *Service) SubmitResourceComplaint(ctx context.Context, p Principal, key 
 }
 
 func submissionDigest(in Submission) string {
-	if in.ResourceReceiptID == "" {
-		return digest(in)
-	}
-	return digest([]any{in, in.ResourceReceiptID})
+	return digest(struct {
+		Submission
+		ReceiptID string `json:"resource_receipt_id,omitempty"`
+	}{in, in.ResourceReceiptID})
 }
