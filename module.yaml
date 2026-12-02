@@ -104,6 +104,7 @@ scenario_tests:
     - pagination_test.go#TestFeedbackTimeOrderedCursorPagination
     - feedback_workflow_test.go#TestFeedbackHTTPHandlerAssignmentRelatedLinksAndSpamReplyGuard
     - feedback_workflow_test.go#TestFeedbackUpdateReceiptDoesNotDiscloseMailboxDetails
+    - feedback_workflow_test.go#TestFeedbackUpdateRequiresVerifiedTaskBeforeLinking
   CM-20:
     - feedback_test.go#TestFeedbackReplyUnknownIsNeverResentAndRetentionDeletesMaterials
     - feedback_test.go#TestFeedbackLeapDayRetentionMatchesDatabaseCalendarMonths

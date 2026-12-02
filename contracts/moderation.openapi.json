@@ -3088,7 +3088,8 @@
           },
           "related_object_id": {
             "type": "string",
-            "maxLength": 128
+            "maxLength": 145,
+            "description": "Object of the related task, resolved by the server."
           },
           "note": {
             "type": "string",
@@ -3193,13 +3194,14 @@
             "maxLength": 256,
             "description": "Optional target assignee; pass an empty string to unassign or omit to retain current assignee."
           },
+          "claim": {
+            "type": "boolean",
+            "description": "Set true to assign the current operator to an unassigned ticket. Omit assignee when claiming."
+          },
           "related_task_id": {
             "type": "string",
-            "maxLength": 128
-          },
-          "related_object_id": {
-            "type": "string",
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Attach a moderation task the acting operator can read. Pass an empty string to unlink or omit to retain the link."
           }
         },
         "required": [

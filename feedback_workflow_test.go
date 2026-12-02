@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	m "github.com/StuHelper/stuhelper-moderation"
 	f "github.com/StuHelper/stuhelper-moderation/feedback"
 	"github.com/StuHelper/stuhelper-moderation/httpapi"
@@ -155,17 +156,46 @@ func (multiOperatorFeedbackAccess) Check(_ context.Context, actor, action string
 	return f.ErrDenied
 }
 
+func TestFeedbackUpdateRequiresVerifiedTaskBeforeLinking(t *testing.T) {
+	repo, _ := database(t)
+	ctx := t.Context()
+	svc := &f.Service{Repo: &pg.FeedbackRepository{DB: repo.DB}, Access: multiOperatorFeedbackAccess{}}
+	message, err := svc.Ingest(ctx, f.Input{Message: f.Message{
+		Dedupe: f.Digest("feedback-related-task"), Sender: "sender@example.test", Subject: "Feedback", Body: "Synthetic message", Bytes: 24,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID := "nonexistent-task"
+	update := f.Update{Revision: message.Revision, State: "processing", RelatedTaskID: &taskID}
+	if _, err := svc.Update(ctx, "alice", message.ID, "link-without-task-provider", update); !errors.Is(err, f.ErrUnavailable) {
+		t.Fatalf("link without a task reader: %v", err)
+	}
+	current, err := svc.Get(ctx, "alice", message.ID)
+	if err != nil || current.Revision != message.Revision || current.RelatedTaskID != "" || current.State != "new" {
+		t.Fatalf("failed task link changed the mailbox ticket: rev=%d task=%q state=%s (%v)", current.Revision, current.RelatedTaskID, current.State, err)
+	}
+}
+
 func TestFeedbackHTTPHandlerAssignmentRelatedLinksAndSpamReplyGuard(t *testing.T) {
 	repo, migration := database(t)
 	clock := time.Date(2026, 11, 18, 4, 0, 0, 0, time.UTC)
 	blobs := &feedbackBlobs{values: map[string][]byte{}}
 	sender := &feedbackSender{state: "sent"}
+	relatedTask := "task-123"
+	relatedObj := "review-42"
 	svc := &f.Service{
 		Repo:   &pg.FeedbackRepository{DB: repo.DB},
 		Access: multiOperatorFeedbackAccess{},
 		Blobs:  blobs,
 		Sender: sender,
 		Now:    func() time.Time { return clock },
+		LookupTask: func(_ context.Context, actor, id string) (string, error) {
+			if actor != "alice" || id != relatedTask {
+				return "", f.ErrNotFound
+			}
+			return relatedObj, nil
+		},
 	}
 	ctx := context.Background()
 
@@ -254,16 +284,19 @@ func TestFeedbackHTTPHandlerAssignmentRelatedLinksAndSpamReplyGuard(t *testing.T
 	}
 
 	// 3. Alice explicitly claims msgNormal and links a related task and object.
-	alice := "alice"
-	relatedTask := "task-123"
-	relatedObj := "review-42"
+	claim := true
+	unreadable, err := client.UpdateFeedbackWithResponse(ctx, msgNormal.ID, &sdk.UpdateFeedbackParams{IdempotencyKey: "link-unreadable"}, sdk.FeedbackUpdate{
+		Revision: 1, State: sdk.FeedbackUpdateState("processing"), RelatedTaskId: &relatedTask,
+	}, asActor("bob"))
+	if err != nil || unreadable.StatusCode() != 404 || readDetails("alice").Revision != 1 {
+		t.Fatalf("unreadable task affected feedback ticket: %v %+v", err, unreadable)
+	}
 	claimedResp, err := client.UpdateFeedbackWithResponse(ctx, msgNormal.ID, &sdk.UpdateFeedbackParams{IdempotencyKey: "claim-0001"}, sdk.FeedbackUpdate{
-		Revision:        1,
-		State:           sdk.FeedbackUpdateState("processing"),
-		Note:            "Verifying course instructor",
-		Assignee:        &alice,
-		RelatedTaskId:   &relatedTask,
-		RelatedObjectId: &relatedObj,
+		Revision:      1,
+		State:         sdk.FeedbackUpdateState("processing"),
+		Note:          "Verifying course instructor",
+		Claim:         &claim,
+		RelatedTaskId: &relatedTask,
 	}, asActor("alice"))
 	if err != nil || claimedResp.StatusCode() != 200 || claimedResp.JSON200 == nil {
 		t.Fatalf("alice claim failed: %v %+v", err, claimedResp)
@@ -273,6 +306,19 @@ func TestFeedbackHTTPHandlerAssignmentRelatedLinksAndSpamReplyGuard(t *testing.T
 		details.RelatedTaskId == nil || *details.RelatedTaskId != relatedTask ||
 		details.RelatedObjectId == nil || *details.RelatedObjectId != relatedObj {
 		t.Fatalf("unexpected claimed state: %+v", details)
+	}
+	claimAssigned, err := client.UpdateFeedbackWithResponse(ctx, msgNormal.ID, &sdk.UpdateFeedbackParams{IdempotencyKey: "claim-assigned"}, sdk.FeedbackUpdate{
+		Revision: details.Revision, State: sdk.FeedbackUpdateState("processing"), Claim: &claim,
+	}, asActor("bob"))
+	if err != nil || claimAssigned.StatusCode() != 409 || readDetails("alice").Assignee != "alice" {
+		t.Fatalf("claim overwrote the current assignee: %v %+v", err, claimAssigned)
+	}
+	nilAssignment := ""
+	invalidClaim, err := client.UpdateFeedbackWithResponse(ctx, msgNormal.ID, &sdk.UpdateFeedbackParams{IdempotencyKey: "claim-invalid"}, sdk.FeedbackUpdate{
+		Revision: details.Revision, State: sdk.FeedbackUpdateState("processing"), Claim: &claim, Assignee: &nilAssignment,
+	}, asActor("alice"))
+	if err != nil || invalidClaim.StatusCode() != 400 || readDetails("alice").Revision != details.Revision {
+		t.Fatalf("claim accepted an explicit assignee: %v %+v", err, invalidClaim)
 	}
 
 	// 4. Bob updates note without passing assignee -> retains Alice as assignee!
@@ -302,13 +348,17 @@ func TestFeedbackHTTPHandlerAssignmentRelatedLinksAndSpamReplyGuard(t *testing.T
 	}
 
 	unassignResp, err := client.UpdateFeedbackWithResponse(ctx, msgNormal.ID, &sdk.UpdateFeedbackParams{IdempotencyKey: "unassign-0004"}, sdk.FeedbackUpdate{
-		Revision: transferResp.JSON200.Revision,
-		State:    sdk.FeedbackUpdateState("new"),
-		Note:     "Back to queue",
-		Assignee: &empty,
+		Revision:      transferResp.JSON200.Revision,
+		State:         sdk.FeedbackUpdateState("new"),
+		Note:          "Back to queue",
+		Assignee:      &empty,
+		RelatedTaskId: &empty,
 	}, asActor("bob"))
-	if err != nil || unassignResp.StatusCode() != 200 || unassignResp.JSON200 == nil || readDetails("bob").Assignee != "" {
+	if err != nil || unassignResp.StatusCode() != 200 || unassignResp.JSON200 == nil {
 		t.Fatalf("unassign failed: %v %+v", err, unassignResp)
+	}
+	if current := readDetails("bob"); current.Assignee != "" || current.RelatedTaskId != nil || current.RelatedObjectId != nil {
+		t.Fatal("unassignment or unlink was not saved")
 	}
 
 	// 6. Spam reply protection: mark msgSuspicious as spam -> Reply is blocked (409) without calling SMTP Sender!

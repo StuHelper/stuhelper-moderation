@@ -525,6 +525,7 @@ export interface components {
             state: "new" | "processing" | "resolved" | "spam";
             assignee: string;
             related_task_id?: string;
+            /** @description Object of the related task, resolved by the server. */
             related_object_id?: string;
             note: string;
             /** Format: int64 */
@@ -552,8 +553,10 @@ export interface components {
             note: string;
             /** @description Optional target assignee; pass an empty string to unassign or omit to retain current assignee. */
             assignee?: string;
+            /** @description Set true to assign the current operator to an unassigned ticket. Omit assignee when claiming. */
+            claim?: boolean;
+            /** @description Attach a moderation task the acting operator can read. Pass an empty string to unlink or omit to retain the link. */
             related_task_id?: string;
-            related_object_id?: string;
         };
         FeedbackReplyInput: {
             body: string;

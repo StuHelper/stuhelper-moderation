@@ -397,14 +397,25 @@ func (s *Service) Update(ctx context.Context, actor, id, key string, u Update) (
 	if !validState(u.State) || u.Revision < 1 || !validText(u.Note, 10000) || !validIdempotencyKey(key) {
 		return UpdateReceipt{}, ErrInvalid
 	}
+	if u.Claim && (u.Assignee != nil || !validIdentifier(actor, 256)) {
+		return UpdateReceipt{}, ErrInvalid
+	}
 	if u.Assignee != nil && *u.Assignee != "" && !validIdentifier(*u.Assignee, 256) {
 		return UpdateReceipt{}, ErrInvalid
 	}
 	if u.RelatedTaskID != nil && *u.RelatedTaskID != "" && !validASCIIKey(*u.RelatedTaskID, 128) {
 		return UpdateReceipt{}, ErrInvalid
 	}
-	if u.RelatedObjectID != nil && *u.RelatedObjectID != "" && !validASCIIKey(*u.RelatedObjectID, 128) {
-		return UpdateReceipt{}, ErrInvalid
+	var relatedObject string
+	if u.RelatedTaskID != nil && *u.RelatedTaskID != "" {
+		if s.LookupTask == nil {
+			return UpdateReceipt{}, ErrUnavailable
+		}
+		var err error
+		relatedObject, err = s.LookupTask(ctx, actor, *u.RelatedTaskID)
+		if err != nil {
+			return UpdateReceipt{}, err
+		}
 	}
 	request, _ := json.Marshal(u)
 	hash := Digest(string(request))
@@ -433,14 +444,17 @@ func (s *Service) Update(ctx context.Context, actor, id, key string, u Update) (
 		}
 		v.State = u.State
 		v.Note = u.Note
-		if u.Assignee != nil {
+		if u.Claim {
+			if v.Assignee != "" {
+				return ErrConflict
+			}
+			v.Assignee = actor
+		} else if u.Assignee != nil {
 			v.Assignee = *u.Assignee
 		}
 		if u.RelatedTaskID != nil {
 			v.RelatedTaskID = *u.RelatedTaskID
-		}
-		if u.RelatedObjectID != nil {
-			v.RelatedObjectID = *u.RelatedObjectID
+			v.RelatedObjectID = relatedObject
 		}
 		v.Revision++
 		if v.State == "resolved" || v.State == "spam" {

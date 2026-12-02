@@ -828,14 +828,16 @@ type Feedback struct {
 	Id                    string               `json:"id"`
 	Note                  string               `json:"note"`
 	ReceivedAt            time.Time            `json:"received_at"`
-	RelatedObjectId       *string              `json:"related_object_id,omitempty"`
-	RelatedTaskId         *string              `json:"related_task_id,omitempty"`
-	Replies               []FeedbackReply      `json:"replies"`
-	Revision              int64                `json:"revision"`
-	Sender                string               `json:"sender"`
-	State                 FeedbackState        `json:"state"`
-	Subject               string               `json:"subject"`
-	Suspicious            bool                 `json:"suspicious"`
+
+	// RelatedObjectId Object of the related task, resolved by the server.
+	RelatedObjectId *string         `json:"related_object_id,omitempty"`
+	RelatedTaskId   *string         `json:"related_task_id,omitempty"`
+	Replies         []FeedbackReply `json:"replies"`
+	Revision        int64           `json:"revision"`
+	Sender          string          `json:"sender"`
+	State           FeedbackState   `json:"state"`
+	Subject         string          `json:"subject"`
+	Suspicious      bool            `json:"suspicious"`
 }
 
 // FeedbackState defines model for Feedback.State.
@@ -879,12 +881,16 @@ type FeedbackReplyInput struct {
 // FeedbackUpdate defines model for FeedbackUpdate.
 type FeedbackUpdate struct {
 	// Assignee Optional target assignee; pass an empty string to unassign or omit to retain current assignee.
-	Assignee        *string             `json:"assignee,omitempty"`
-	Note            string              `json:"note"`
-	RelatedObjectId *string             `json:"related_object_id,omitempty"`
-	RelatedTaskId   *string             `json:"related_task_id,omitempty"`
-	Revision        int64               `json:"revision"`
-	State           FeedbackUpdateState `json:"state"`
+	Assignee *string `json:"assignee,omitempty"`
+
+	// Claim Set true to assign the current operator to an unassigned ticket. Omit assignee when claiming.
+	Claim *bool  `json:"claim,omitempty"`
+	Note  string `json:"note"`
+
+	// RelatedTaskId Attach a moderation task the acting operator can read. Pass an empty string to unlink or omit to retain the link.
+	RelatedTaskId *string             `json:"related_task_id,omitempty"`
+	Revision      int64               `json:"revision"`
+	State         FeedbackUpdateState `json:"state"`
 }
 
 // FeedbackUpdateState defines model for FeedbackUpdate.State.

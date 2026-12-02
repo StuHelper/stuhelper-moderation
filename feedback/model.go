@@ -73,12 +73,12 @@ type Page struct {
 	NextCursor string    `json:"next_cursor"`
 }
 type Update struct {
-	Revision        int64   `json:"revision"`
-	State           string  `json:"state"`
-	Note            string  `json:"note"`
-	Assignee        *string `json:"assignee,omitempty"`
-	RelatedTaskID   *string `json:"related_task_id,omitempty"`
-	RelatedObjectID *string `json:"related_object_id,omitempty"`
+	Revision      int64   `json:"revision"`
+	State         string  `json:"state"`
+	Note          string  `json:"note"`
+	Claim         bool    `json:"claim,omitempty"`
+	Assignee      *string `json:"assignee,omitempty"`
+	RelatedTaskID *string `json:"related_task_id,omitempty"`
 }
 type UpdateReceipt struct {
 	ID       string `json:"id"`
@@ -125,6 +125,8 @@ type Service struct {
 	Blobs  Blobs
 	Sender Sender
 	Now    func() time.Time
+	// LookupTask returns the object ID for a task readable by the acting operator.
+	LookupTask func(ctx context.Context, actor, taskID string) (string, error)
 }
 
 func (s *Service) now() time.Time {
