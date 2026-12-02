@@ -183,6 +183,10 @@ CREATE INDEX IF NOT EXISTS feedback_ready_state_order ON moderation.feedback(sta
 CREATE TABLE IF NOT EXISTS moderation.feedback_receipts (
  key text PRIMARY KEY, hash text NOT NULL, target text NOT NULL REFERENCES moderation.feedback(id) ON DELETE CASCADE, data jsonb NOT NULL, created_at timestamptz NOT NULL
 );
+-- Keep the replay keys and remove the duplicated mailbox details from update receipts.
+UPDATE moderation.feedback_receipts
+ SET data=jsonb_build_object('id',data->'id','revision',data->'revision','state',data->'state')
+ WHERE data ? 'revision' AND data ? 'sender';
 CREATE INDEX IF NOT EXISTS feedback_receipt_expiry ON moderation.feedback_receipts(created_at);
 CREATE TABLE IF NOT EXISTS moderation.feedback_cursors (
  mailbox text PRIMARY KEY, validity bigint NOT NULL, uid bigint NOT NULL

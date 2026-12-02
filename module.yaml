@@ -1,5 +1,5 @@
 id: moderation
-version: 0.7.0 # 模块清单版本。源码发行版本由 Git tag 标识。
+version: 0.8.0 # 模块清单版本。源码发行版本由 Git tag 标识。
 kind: module
 api: 1
 critical: false
@@ -98,6 +98,7 @@ scenario_tests:
     - feedback_test.go#TestFeedbackConcurrentIngestAuthorizationAndAudit
     - pagination_test.go#TestFeedbackTimeOrderedCursorPagination
     - feedback_workflow_test.go#TestFeedbackHTTPHandlerAssignmentRelatedLinksAndSpamReplyGuard
+    - feedback_workflow_test.go#TestFeedbackUpdateReceiptDoesNotDiscloseMailboxDetails
   CM-20:
     - feedback_test.go#TestFeedbackReplyUnknownIsNeverResentAndRetentionDeletesMaterials
     - feedback_test.go#TestFeedbackLeapDayRetentionMatchesDatabaseCalendarMonths

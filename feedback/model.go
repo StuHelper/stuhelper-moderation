@@ -80,6 +80,11 @@ type Update struct {
 	RelatedTaskID   *string `json:"related_task_id,omitempty"`
 	RelatedObjectID *string `json:"related_object_id,omitempty"`
 }
+type UpdateReceipt struct {
+	ID       string `json:"id"`
+	Revision int64  `json:"revision"`
+	State    string `json:"state"`
+}
 type Tx interface {
 	Lock() error
 	Get(string) (Message, error)

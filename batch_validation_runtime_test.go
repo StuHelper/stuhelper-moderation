@@ -282,7 +282,7 @@ func TestInputValidationFeedbackClockDownloadAuditAndCheckRuntime(t *testing.T) 
 		t.Fatal(err)
 	}
 	// Close case and advance injected clock past 12 months: List must immediately exclude it just like Get.
-	msg, err = fbSvc.Update(ctx, "operator", msg.ID, "close-clock-case", f.Update{Revision: msg.Revision, State: "resolved"})
+	_, err = fbSvc.Update(ctx, "operator", msg.ID, "close-clock-case", f.Update{Revision: msg.Revision, State: "resolved"})
 	if err != nil {
 		t.Fatal(err)
 	}

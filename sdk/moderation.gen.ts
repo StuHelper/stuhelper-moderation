@@ -525,6 +525,14 @@ export interface components {
             attachments: components["schemas"]["FeedbackAttachment"][];
             replies: components["schemas"]["FeedbackReply"][];
         };
+        /** @description A receipt for the saved mutation. Mailbox detail requires a separate authorized GET. */
+        UpdateFeedbackReceipt: {
+            id: string;
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            state: "new" | "processing" | "resolved" | "spam";
+        };
         FeedbackUpdate: {
             /** Format: int64 */
             revision: number;
@@ -1752,7 +1760,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Feedback"];
+                    "application/json": components["schemas"]["UpdateFeedbackReceipt"];
                 };
             };
             /** @description Invalid request */

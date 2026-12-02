@@ -208,7 +208,7 @@ func TestModerationHealthSnapshotAndHTTPAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expiredMail, err = fbSvc.Update(ctx, "operator", expiredMail.ID, "close-exp-mail", f.Update{Revision: expiredMail.Revision, State: "resolved"})
+	_, err = fbSvc.Update(ctx, "operator", expiredMail.ID, "close-exp-mail", f.Update{Revision: expiredMail.Revision, State: "resolved"})
 	if err != nil {
 		t.Fatal(err)
 	}

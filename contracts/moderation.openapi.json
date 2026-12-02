@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper Moderation",
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "servers": [
     {
@@ -1670,7 +1670,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Feedback"
+                  "$ref": "#/components/schemas/UpdateFeedbackReceipt"
                 }
               }
             }
@@ -3128,6 +3128,35 @@
           "closed_at",
           "attachments",
           "replies"
+        ]
+      },
+      "UpdateFeedbackReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A receipt for the saved mutation. Mailbox detail requires a separate authorized GET.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "new",
+              "processing",
+              "resolved",
+              "spam"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "state"
         ]
       },
       "FeedbackUpdate": {

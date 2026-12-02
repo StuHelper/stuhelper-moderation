@@ -1,7 +1,7 @@
 ---
 type: index
 status: Accepted
-updated: 2026-11-22
+updated: 2026-12-02
 ---
 
 # StuHelper Moderation
@@ -58,7 +58,9 @@ Backend 启用审核模块后在启动时执行一轮清理，此后每小时执
 
 `feedback` 包保存邮件、附件引用、处理状态、负责人、内部备注、关联任务及回复记录。backend 负责邮箱连接和材料存储。读取、处理、回复分别使用 `moderation.feedback.read`、`moderation.feedback.manage`、`moderation.feedback.reply`，授权范围为全站及 moderation 模块。
 
-反馈按接收时间和 ID 倒序分页，可筛选负责人、状态和可疑标记。支持分派、取消指派及关联站内任务或对象。更新使用修订号和幂等键。垃圾状态邮件须先转入处理中才能回复。回复先持久化为 `sending`，完成后记录 `sent`、`failed` 或 `unknown`，同键重试沿用原记录。
+反馈按接收时间和 ID 倒序分页，可筛选负责人、未认领、状态和可疑标记。支持显式认领、转交、取消指派及关联站内任务或对象。更新使用修订号和幂等键，响应只含工单 ID、修订和状态。需要正文时按当前读取权限请求详情。
+
+垃圾状态邮件须先转入处理中才能回复。回复先持久化为 `sending`，完成后记录 `sent`、`failed` 或 `unknown`，同键重试沿用原记录。
 
 每封原始邮件最多 12 MiB，正文最多 200000 字节，最多 10 个附件且每个最多 5 MiB。原始邮件预算为 2 GiB，活动记录上限 10 万，清理摘要上限 100 万。总容量达到上限时暂停接收，服务器邮件保留待处理。
 
@@ -77,8 +79,6 @@ bash scripts/check-with-postgres.sh
 
 `module.yaml` 的 `scenario_tests` 使用 `文件#测试函数` 指向实际测试。CI 在隔离 PostgreSQL 上验证准入、处置幂等、追评和复核、投递与审计、数据到期清理及反馈流程。
 
-## 生产基线与待验证事项
-
-StuHelper v0.1.31 固定 Moderation v0.1.5。HTTP OpenAPI 版本为 0.4.0，发行 tag 标识源码组合。生产验收范围见 [StuHelper v0.1.31](https://github.com/StuHelper/stuhelper/releases/tag/v0.1.31)。
+## 生产验收
 
 真实管理员审核、反馈邮箱投递与收件的生产结果待核对。模块测试使用隔离数据库和合成邮件。

@@ -3,6 +3,7 @@ package moderation_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	m "github.com/StuHelper/stuhelper-moderation"
 	f "github.com/StuHelper/stuhelper-moderation/feedback"
 	"github.com/StuHelper/stuhelper-moderation/httpapi"
@@ -11,9 +12,139 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
+
+type mailboxRoles map[string]map[string]bool
+
+func (roles mailboxRoles) Check(_ context.Context, actor, action string) error {
+	if !roles[actor][action] {
+		return f.ErrDenied
+	}
+	return nil
+}
+
+func TestFeedbackUpdateReceiptDoesNotDiscloseMailboxDetails(t *testing.T) {
+	repo, migration := database(t)
+	ctx := context.Background()
+	svc := &f.Service{
+		Repo: &pg.FeedbackRepository{DB: repo.DB},
+		Access: mailboxRoles{
+			"manager": {"moderation.feedback.manage": true},
+			"reader":  {"moderation.feedback.read": true},
+			"operator": {"moderation.feedback.manage": true, "moderation.feedback.read": true,
+				"moderation.feedback.reply": true},
+		},
+		Sender: &feedbackSender{state: "sent"},
+	}
+	msg, err := svc.Ingest(ctx, f.Input{Message: f.Message{
+		Dedupe: f.Digest("receipt-test"), Sender: "sender@example.test", Subject: "Private subject",
+		Body: "Private message", AuthenticationResults: "mail.example.test; spf=pass", Bytes: 15,
+		Attachments: []f.Attachment{{ID: "attachment-test", Name: "private.pdf", Size: 8, ContentType: "application/pdf", Status: "rejected"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply, err := svc.Reply(ctx, "operator", msg.ID, "private-reply", "Private response")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := svc.Get(ctx, "reader", msg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := httpapi.FeedbackHandler{
+		Service: svc,
+		Authenticate: func(r *http.Request) (m.Principal, error) {
+			return m.Principal{Subject: r.Header.Get("X-Test-Actor")}, nil
+		},
+	}.Routes()
+	call := func(actor, method, key, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "/api/v1/moderation/feedback/"+msg.ID, strings.NewReader(body))
+		req.Header.Set("X-Test-Actor", actor)
+		req.Header.Set("Idempotency-Key", key)
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		return res
+	}
+	update, err := json.Marshal(f.Update{Revision: before.Revision, State: "processing", Note: "Operator note"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := call("reader", http.MethodPatch, "read-only-update", string(update)); got.Code != http.StatusForbidden {
+		t.Fatalf("read permission permitted a write: %d", got.Code)
+	}
+	if got := call("manager", http.MethodGet, "", ""); got.Code != http.StatusForbidden {
+		t.Fatalf("manage permission permitted detail read: %d", got.Code)
+	}
+	assertReceipt := func(body []byte, revision int64, state string) {
+		t.Helper()
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(body, &fields); err != nil {
+			t.Fatal(err)
+		}
+		if len(fields) != 3 || string(fields["id"]) != `"`+msg.ID+`"` || string(fields["state"]) != `"`+state+`"` {
+			t.Fatalf("receipt must only contain id, revision and state: got %d fields", len(fields))
+		}
+		var gotRevision int64
+		if err := json.Unmarshal(fields["revision"], &gotRevision); err != nil || gotRevision != revision {
+			t.Fatalf("receipt revision = %d, want %d (%v)", gotRevision, revision, err)
+		}
+	}
+	for range 2 {
+		got := call("manager", http.MethodPatch, "manage-update", string(update))
+		if got.Code != http.StatusOK {
+			t.Fatalf("manager update: %d", got.Code)
+		}
+		assertReceipt(got.Body.Bytes(), before.Revision+1, "processing")
+	}
+	detail, err := svc.Get(ctx, "reader", msg.ID)
+	if err != nil || detail.Revision != before.Revision+1 || detail.State != "processing" || detail.Note != "Operator note" || detail.Assignee != "" ||
+		detail.Sender != msg.Sender || detail.Body != msg.Body || len(detail.Attachments) != 1 || len(detail.Replies) != 1 {
+		t.Fatal("authorized reader did not get the stored update and private detail", err)
+	}
+	closeUpdate, err := json.Marshal(f.Update{Revision: detail.Revision, State: "resolved", Note: detail.Note})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := call("operator", http.MethodPatch, "read-manage-update", string(closeUpdate))
+	if got.Code != http.StatusOK {
+		t.Fatalf("operator update: %d", got.Code)
+	}
+	assertReceipt(got.Body.Bytes(), detail.Revision+1, "resolved")
+	key := f.Digest("manager:update:" + msg.ID + ":manage-update")
+	assertStoredReceipt := func() {
+		t.Helper()
+		var stored []byte
+		if err := migration.QueryRow(`SELECT data FROM moderation.feedback_receipts WHERE key=$1`, key).Scan(&stored); err != nil {
+			t.Fatal(err)
+		}
+		assertReceipt(stored, before.Revision+1, "processing")
+	}
+	assertStoredReceipt()
+	legacyData, err := json.Marshal(detail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migration.Exec(`UPDATE moderation.feedback_receipts SET data=$1 WHERE key=$2`, string(legacyData), key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migration.Exec(pg.Schema); err != nil {
+		t.Fatal(err)
+	}
+	assertStoredReceipt()
+	got = call("manager", http.MethodPatch, "manage-update", string(update))
+	if got.Code != http.StatusOK {
+		t.Fatalf("manager replay after receipt migration: %d", got.Code)
+	}
+	assertReceipt(got.Body.Bytes(), before.Revision+1, "processing")
+	seenReply, err := svc.Reply(ctx, "operator", msg.ID, "private-reply", "Private response")
+	if err != nil || seenReply.ID != reply.ID || seenReply.State != "sent" {
+		t.Fatalf("reply replay was changed by the update receipt migration: %v", err)
+	}
+}
 
 type multiOperatorFeedbackAccess struct{}
 
@@ -95,6 +226,14 @@ func TestFeedbackHTTPHandlerAssignmentRelatedLinksAndSpamReplyGuard(t *testing.T
 			return nil
 		}
 	}
+	readDetails := func(actor string) *sdk.Feedback {
+		t.Helper()
+		res, err := client.GetFeedbackWithResponse(ctx, msgNormal.ID, asActor(actor))
+		if err != nil || res.StatusCode() != 200 || res.JSON200 == nil {
+			t.Fatalf("read from mailbox failed: %v %+v", err, res)
+		}
+		return res.JSON200
+	}
 
 	// 1. Unauthorized school-only operator gets 403.
 	deniedResp, err := client.ListFeedbackWithResponse(ctx, &sdk.ListFeedbackParams{}, asActor("school-mod"))
@@ -114,23 +253,26 @@ func TestFeedbackHTTPHandlerAssignmentRelatedLinksAndSpamReplyGuard(t *testing.T
 		t.Fatalf("suspicious filter failed: %v %+v", err, suspResp)
 	}
 
-	// 3. Alice claims msgNormal (omitting assignee auto-claims unassigned ticket), links related_task_id and related_object_id.
+	// 3. Alice explicitly claims msgNormal and links a related task and object.
+	alice := "alice"
 	relatedTask := "task-123"
 	relatedObj := "review-42"
 	claimedResp, err := client.UpdateFeedbackWithResponse(ctx, msgNormal.ID, &sdk.UpdateFeedbackParams{IdempotencyKey: "claim-0001"}, sdk.FeedbackUpdate{
 		Revision:        1,
 		State:           sdk.FeedbackUpdateState("processing"),
 		Note:            "Verifying course instructor",
+		Assignee:        &alice,
 		RelatedTaskId:   &relatedTask,
 		RelatedObjectId: &relatedObj,
 	}, asActor("alice"))
 	if err != nil || claimedResp.StatusCode() != 200 || claimedResp.JSON200 == nil {
 		t.Fatalf("alice claim failed: %v %+v", err, claimedResp)
 	}
-	if claimedResp.JSON200.Assignee != "alice" ||
-		claimedResp.JSON200.RelatedTaskId == nil || *claimedResp.JSON200.RelatedTaskId != relatedTask ||
-		claimedResp.JSON200.RelatedObjectId == nil || *claimedResp.JSON200.RelatedObjectId != relatedObj {
-		t.Fatalf("unexpected claimed state: %+v", claimedResp.JSON200)
+	details := readDetails("alice")
+	if details.Assignee != "alice" ||
+		details.RelatedTaskId == nil || *details.RelatedTaskId != relatedTask ||
+		details.RelatedObjectId == nil || *details.RelatedObjectId != relatedObj {
+		t.Fatalf("unexpected claimed state: %+v", details)
 	}
 
 	// 4. Bob updates note without passing assignee -> retains Alice as assignee!
@@ -139,7 +281,7 @@ func TestFeedbackHTTPHandlerAssignmentRelatedLinksAndSpamReplyGuard(t *testing.T
 		State:    sdk.FeedbackUpdateState("processing"),
 		Note:     "Confirmed enrollment record",
 	}, asActor("bob"))
-	if err != nil || noteResp.StatusCode() != 200 || noteResp.JSON200 == nil || noteResp.JSON200.Assignee != "alice" {
+	if err != nil || noteResp.StatusCode() != 200 || noteResp.JSON200 == nil || readDetails("bob").Assignee != "alice" {
 		t.Fatalf("updating note overwrote assignee: %v %+v", err, noteResp)
 	}
 
@@ -151,7 +293,7 @@ func TestFeedbackHTTPHandlerAssignmentRelatedLinksAndSpamReplyGuard(t *testing.T
 		Note:     "Handing off to Bob",
 		Assignee: &bob,
 	}, asActor("alice"))
-	if err != nil || transferResp.StatusCode() != 200 || transferResp.JSON200 == nil || transferResp.JSON200.Assignee != "bob" {
+	if err != nil || transferResp.StatusCode() != 200 || transferResp.JSON200 == nil || readDetails("alice").Assignee != "bob" {
 		t.Fatalf("transfer to bob failed: %v %+v", err, transferResp)
 	}
 	bobList, err := client.ListFeedbackWithResponse(ctx, &sdk.ListFeedbackParams{Assignee: &bob}, asActor("bob"))
@@ -165,7 +307,7 @@ func TestFeedbackHTTPHandlerAssignmentRelatedLinksAndSpamReplyGuard(t *testing.T
 		Note:     "Back to queue",
 		Assignee: &empty,
 	}, asActor("bob"))
-	if err != nil || unassignResp.StatusCode() != 200 || unassignResp.JSON200 == nil || unassignResp.JSON200.Assignee != "" {
+	if err != nil || unassignResp.StatusCode() != 200 || unassignResp.JSON200 == nil || readDetails("bob").Assignee != "" {
 		t.Fatalf("unassign failed: %v %+v", err, unassignResp)
 	}
 

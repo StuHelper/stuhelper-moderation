@@ -482,6 +482,30 @@ func (e TaskSubmissionKind) Valid() bool {
 	}
 }
 
+// Defines values for UpdateFeedbackReceiptState.
+const (
+	UpdateFeedbackReceiptStateNew        UpdateFeedbackReceiptState = "new"
+	UpdateFeedbackReceiptStateProcessing UpdateFeedbackReceiptState = "processing"
+	UpdateFeedbackReceiptStateResolved   UpdateFeedbackReceiptState = "resolved"
+	UpdateFeedbackReceiptStateSpam       UpdateFeedbackReceiptState = "spam"
+)
+
+// Valid indicates whether the value is a known member of the UpdateFeedbackReceiptState enum.
+func (e UpdateFeedbackReceiptState) Valid() bool {
+	switch e {
+	case UpdateFeedbackReceiptStateNew:
+		return true
+	case UpdateFeedbackReceiptStateProcessing:
+		return true
+	case UpdateFeedbackReceiptStateResolved:
+		return true
+	case UpdateFeedbackReceiptStateSpam:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ViolationCategory.
 const (
 	ViolationCategoryAcademicIntegrity        ViolationCategory = "academic_integrity"
@@ -1138,6 +1162,16 @@ type TeacherHomepageComplaintTarget struct {
 	// Visible 当前存在可展示的教师主页资料。
 	Visible bool `json:"visible"`
 }
+
+// UpdateFeedbackReceipt A receipt for the saved mutation. Mailbox detail requires a separate authorized GET.
+type UpdateFeedbackReceipt struct {
+	Id       string                     `json:"id"`
+	Revision int64                      `json:"revision"`
+	State    UpdateFeedbackReceiptState `json:"state"`
+}
+
+// UpdateFeedbackReceiptState defines model for UpdateFeedbackReceipt.State.
+type UpdateFeedbackReceiptState string
 
 // ViolationCategory 固定的违规与处置分类代码。
 //
@@ -3727,7 +3761,7 @@ type UpdateFeedbackResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Feedback
+	JSON200 *UpdateFeedbackReceipt
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error
 	// JSON401 the response for an HTTP 401 `application/json` response
@@ -3745,7 +3779,7 @@ type UpdateFeedbackResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r UpdateFeedbackResponse) GetJSON200() *Feedback {
+func (r UpdateFeedbackResponse) GetJSON200() *UpdateFeedbackReceipt {
 	return r.JSON200
 }
 
@@ -5701,7 +5735,7 @@ func ParseUpdateFeedbackResponse(rsp *http.Response) (*UpdateFeedbackResponse, e
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Feedback
+		var dest UpdateFeedbackReceipt
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

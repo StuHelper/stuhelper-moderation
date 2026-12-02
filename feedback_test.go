@@ -98,12 +98,12 @@ func TestFeedbackConcurrentIngestAuthorizationAndAudit(t *testing.T) {
 		t.Fatal(e, dst.String())
 	}
 	update := f.Update{Revision: v.Revision, State: "processing", Note: "Investigating"}
-	v, e = s.Update(ctx, "operator", id, "update-key", update)
+	saved, e := s.Update(ctx, "operator", id, "update-key", update)
 	if e != nil {
 		t.Fatal(e)
 	}
 	again, e := s.Update(ctx, "operator", id, "update-key", update)
-	if e != nil || again.Revision != v.Revision {
+	if e != nil || again != saved {
 		t.Fatal(again, e)
 	}
 	update.Note = "Different"
@@ -154,7 +154,7 @@ func TestFeedbackReplyUnknownIsNeverResentAndRetentionDeletesMaterials(t *testin
 	if e != nil {
 		t.Fatal(e)
 	}
-	v, e = s.Update(ctx, "operator", v.ID, "close-key", f.Update{Revision: v.Revision, State: "resolved"})
+	_, e = s.Update(ctx, "operator", v.ID, "close-key", f.Update{Revision: v.Revision, State: "resolved"})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -230,7 +230,7 @@ func TestFeedbackLeapDayRetentionMatchesDatabaseCalendarMonths(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	v, e = svc.Update(ctx, "operator", v.ID, "close-leap", f.Update{Revision: v.Revision, State: "resolved"})
+	_, e = svc.Update(ctx, "operator", v.ID, "close-leap", f.Update{Revision: v.Revision, State: "resolved"})
 	if e != nil {
 		t.Fatal(e)
 	}
