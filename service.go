@@ -89,7 +89,7 @@ func cleanToken(v string, max int) bool {
 	return true
 }
 func validateDecision(d Decision) bool {
-	if !validCategory(d.Category) || !validModerationObjectID(d.ObjectID) || d.Revision < 1 || !slices.Contains([]string{"approve_append", "reject_append", "publish", "hide", "restore", "delete", "edit", "identity", "dismiss", "feature", "unfeature", "reassign"}, d.Action) || !validReason(d.Reason) {
+	if !validCategory(d.Category) || !validModerationObjectID(d.ObjectID) || d.Revision < 1 || !slices.Contains([]string{"approve_append", "reject_append", "publish", "reject", "hide", "restore", "delete", "edit", "identity", "dismiss", "feature", "unfeature", "reassign"}, d.Action) || !validReason(d.Reason) {
 		return false
 	}
 	appendAction := d.Action == "approve_append" || d.Action == "reject_append"
@@ -132,7 +132,10 @@ func validateDecisionTarget(object Object, task Task, d Decision) error {
 	if task.Submission.AppendID != d.AppendID {
 		return withReason(ErrInput, "invalid_parameter")
 	}
-	if object.Kind == "resource" && !slices.Contains([]string{"publish", "hide", "restore", "delete", "dismiss"}, d.Action) {
+	if object.Kind == "resource" && !resourceActionAllowed(task.Submission.Kind, d.Action) {
+		return withReason(ErrInput, "invalid_parameter")
+	}
+	if object.Kind != "resource" && d.Action == "reject" {
 		return withReason(ErrInput, "invalid_parameter")
 	}
 	if task.ContentKind == TeacherHomepageContentKind &&
@@ -154,7 +157,7 @@ func isAdverseToAuthor(task Task) bool {
 		return false
 	}
 	switch task.Decision.Action {
-	case "reject_append", "hide", "delete", "edit", "identity", "reassign", "unfeature":
+	case "reject", "reject_append", "hide", "delete", "edit", "identity", "reassign", "unfeature":
 		return true
 	case "dismiss":
 		return task.Submission.Kind == "edit_request" || task.Submission.Kind == "delete_request" || task.Submission.Kind == "review"
@@ -377,15 +380,16 @@ func (s *Service) upsertSubmissionTx(t Transaction, p Principal, operation, payl
 			return out, err
 		}
 		task = Task{
-			ContentOwner:   object.Owner,
-			ContentKind:    object.Kind,
-			ID:             taskID,
-			SchoolID:       object.SchoolID,
-			Owner:          p.Subject,
-			Submission:     in,
-			ObjectRevision: object.Revision,
-			State:          "waiting",
-			CreatedAt:      now,
+			ResourceReceiptID: in.ResourceReceiptID,
+			ContentOwner:      object.Owner,
+			ContentKind:       object.Kind,
+			ID:                taskID,
+			SchoolID:          object.SchoolID,
+			Owner:             p.Subject,
+			Submission:        in,
+			ObjectRevision:    object.Revision,
+			State:             "waiting",
+			CreatedAt:         now,
 		}
 	} else {
 		if e = t.Lock(task.ID); e != nil {
@@ -504,6 +508,9 @@ func (s *Service) Submit(ctx context.Context, p Principal, key string, in Submis
 	if e != nil {
 		return out, e
 	}
+	if in.ResourceReceiptID != "" && (object.Kind != "resource" || !keyOK(in.ResourceReceiptID)) {
+		return out, withReason(ErrInput, "invalid_parameter")
+	}
 	if in.Kind == "report" && !object.Visible {
 		return out, ErrNotFound
 	}
@@ -529,7 +536,7 @@ func (s *Service) Submit(ctx context.Context, p Principal, key string, in Submis
 		}
 	}
 	rk := digest([]string{p.Subject, in.Kind, in.ObjectID, key})
-	h := digest(in)
+	h := submissionDigest(in)
 	err := s.tx(ctx, func(t Transaction) error {
 		var txErr error
 		out, txErr = s.upsertSubmissionTx(t, p, rk, h, "", in, &object, ErrUnavailable, nil)
@@ -557,7 +564,7 @@ func (s *Service) Track(ctx context.Context, eventID string, object Object) (Tas
 		}
 		old, e := t.Task(id)
 		if e == nil {
-			if old.Submission.ObjectID != object.ID || old.Submission.AppendID != object.AppendID || (object.AppendID == "" && old.ObjectRevision != object.Revision) {
+			if !matchesTrackedObject(old, object) {
 				return ErrConflict
 			}
 			out = view(old)
@@ -566,7 +573,7 @@ func (s *Service) Track(ctx context.Context, eventID string, object Object) (Tas
 		if !errors.Is(e, ErrNotFound) {
 			return e
 		}
-		task := Task{ContentOwner: object.Owner, ContentKind: object.Kind, ID: id, SchoolID: object.SchoolID, Owner: object.Owner, Submission: Submission{AppendID: object.AppendID, ObjectID: object.ID, Kind: "review", Reason: "content_review", Evidence: []string{}}, ObjectRevision: object.Revision, Revision: 1, State: "waiting", CreatedAt: s.now(), UpdatedAt: s.now()}
+		task := newTrackedReview(id, object, s.now())
 		if e = t.SaveTask(task); e != nil {
 			return e
 		}
@@ -717,6 +724,8 @@ func (s *Service) Decide(ctx context.Context, p Principal, id, key string, in De
 		task.RetriedBy = ""
 		task.ErrorCode = ""
 		task.Attempts = 0
+		task.RetryGeneration = 0
+		task.AwaitingResult = false
 		task.LeaseUntil = time.Time{}
 		now := s.now()
 		task.DecidedAt = &now

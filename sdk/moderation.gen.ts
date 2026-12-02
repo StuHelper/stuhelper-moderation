@@ -342,7 +342,7 @@ export interface components {
             /** Format: int64 */
             revision: number;
             /** @enum {string} */
-            action: "publish" | "hide" | "restore" | "delete" | "edit" | "identity" | "dismiss" | "feature" | "unfeature" | "reassign" | "approve_append" | "reject_append";
+            action: "publish" | "reject" | "hide" | "restore" | "delete" | "edit" | "identity" | "dismiss" | "feature" | "unfeature" | "reassign" | "approve_append" | "reject_append";
             body?: string;
             subject?: string;
             signed?: boolean;
@@ -361,8 +361,11 @@ export interface components {
             object_id: string;
             /** Format: int64 */
             revision: number;
-            /** @enum {string} */
-            action: "publish" | "hide" | "restore" | "delete" | "edit" | "identity" | "dismiss" | "feature" | "unfeature" | "reassign" | "approve_append" | "reject_append";
+            /**
+             * @description Use publish or reject for a submitted resource version, restore or dismiss for a resource appeal, hide/delete/dismiss for a complaint, and delete/dismiss for a withdrawal request.
+             * @enum {string}
+             */
+            action: "publish" | "reject" | "hide" | "restore" | "delete" | "edit" | "identity" | "dismiss" | "feature" | "unfeature" | "reassign" | "approve_append" | "reject_append";
             body?: string;
             subject?: string;
             signed?: boolean;
@@ -410,12 +413,14 @@ export interface components {
             object_revision: number;
             /** Format: int64 */
             revision: number;
+            /** @description waiting, decided (including pending publication), applied, failed, or cancelled (withdrawn resource proposal). */
             state: string;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
             updated_at: string;
             decision?: components["schemas"]["Decision"];
+            /** @description publication_failed indicates that the linked resource publication stopped and can be retried through the moderation task. */
             error_code?: string;
             /** @description 内容所属类型，例如课业资料 resource 或教师主页 teacher_homepage。 */
             content_kind?: string;

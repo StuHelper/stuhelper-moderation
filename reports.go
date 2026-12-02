@@ -38,7 +38,7 @@ func (s *Service) saveReportUsing(ctx context.Context, p Principal, key string, 
 	}
 	in.Kind = "report"
 	operation := digest([]string{p.Subject, in.Kind, in.ObjectID, key})
-	payload := digest(in)
+	payload := submissionDigest(in)
 	var migratedComplaintHash string
 	if object != nil && in.Category == "other" {
 		// The resources migration classifies old complaints as other. Verify the

@@ -2385,6 +2385,7 @@
             "type": "string",
             "enum": [
               "publish",
+              "reject",
               "hide",
               "restore",
               "delete",
@@ -2463,8 +2464,10 @@
           },
           "action": {
             "type": "string",
+            "description": "Use publish or reject for a submitted resource version, restore or dismiss for a resource appeal, hide/delete/dismiss for a complaint, and delete/dismiss for a withdrawal request.",
             "enum": [
               "publish",
+              "reject",
               "hide",
               "restore",
               "delete",
@@ -2639,7 +2642,8 @@
             "format": "int64"
           },
           "state": {
-            "type": "string"
+            "type": "string",
+            "description": "waiting, decided (including pending publication), applied, failed, or cancelled (withdrawn resource proposal)."
           },
           "created_at": {
             "type": "string",
@@ -2653,7 +2657,8 @@
             "$ref": "#/components/schemas/Decision"
           },
           "error_code": {
-            "type": "string"
+            "type": "string",
+            "description": "publication_failed indicates that the linked resource publication stopped and can be retried through the moderation task."
           },
           "content_kind": {
             "type": "string",

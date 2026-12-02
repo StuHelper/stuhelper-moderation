@@ -1,7 +1,7 @@
 ---
 type: spec
 status: Accepted
-updated: 2026-11-22
+updated: 2026-12-02
 ---
 
 # 审核事件契约
@@ -10,9 +10,13 @@ updated: 2026-11-22
 
 moderation.decided.v1 与决定同事务写入，表示决定已保存。moderation.result.v1 与终态 applied/failed 同事务写入。dismiss 在决定事务中按严格递增的任务修订号依次写入 decided.v1 与 result.v1；其他动作在内容模块确认执行后产生结果。
 
+资料发布以文件交付终态生成 `moderation.result.v1`。提案撤回写入 `moderation.withdrawn.v1`，同一提案重放沿用原任务和撤回事件。撤回只产生审计，通知消费者仍只处理决定结果。
+
 结果 data 包含 task_id、owner（申请人）、content_owner、object_id、content_kind、request_kind、action、state、revision、decision_id。事件不含举报证据、正文、身份原值或管理员账号。
 
-内容通过、驳回、下架分别对应 publish、dismiss、hide。举报与资料下架申请通过 request_kind=report/delete_request 区分，侵权投诉与教师主页投诉的任务类型沿用 report。
+若资料模块提供了申请回执 ID，事件包含 `resource_receipt_id`。该引用仅供受信的事件消费者使用。合并新证据时沿用初始回执的 ID。
+
+资料提案驳回使用 `reject`，已发布内容下架使用 `hide`。`dismiss` 结束任务，内容状态保留原值。举报与资料下架申请通过 request_kind=report/delete_request 区分，侵权投诉与教师主页投诉的任务类型沿用 report。
 
 教师主页目标的 content_kind 为 teacher_homepage，object_id 为 teacher-homepage: 加目录规范 ID。结果通知以举报回执为目标。
 

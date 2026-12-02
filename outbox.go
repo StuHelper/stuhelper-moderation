@@ -28,20 +28,21 @@ type Envelope struct {
 }
 
 type ResultData struct {
-	Revision     int64  `json:"revision"`
-	TaskID       string `json:"task_id,omitempty"`
-	Owner        string `json:"owner,omitempty"`
-	ContentOwner string `json:"content_owner,omitempty"`
-	ObjectID     string `json:"object_id,omitempty"`
-	ContentKind  string `json:"content_kind,omitempty"`
-	RequestKind  string `json:"request_kind,omitempty"`
-	DecisionID   string `json:"decision_id,omitempty"`
-	Action       string `json:"action,omitempty"`
-	State        string `json:"state,omitempty"`
+	Revision          int64  `json:"revision"`
+	TaskID            string `json:"task_id,omitempty"`
+	Owner             string `json:"owner,omitempty"`
+	ContentOwner      string `json:"content_owner,omitempty"`
+	ResourceReceiptID string `json:"resource_receipt_id,omitempty"`
+	ObjectID          string `json:"object_id,omitempty"`
+	ContentKind       string `json:"content_kind,omitempty"`
+	RequestKind       string `json:"request_kind,omitempty"`
+	DecisionID        string `json:"decision_id,omitempty"`
+	Action            string `json:"action,omitempty"`
+	State             string `json:"state,omitempty"`
 }
 
 func resultData(task Task) *ResultData {
-	return &ResultData{Revision: task.Revision, TaskID: task.ID, Owner: task.Owner, ContentOwner: task.ContentOwner, ObjectID: task.Submission.ObjectID, ContentKind: task.ContentKind, RequestKind: task.Submission.Kind, DecisionID: task.Decision.ID, Action: task.Decision.Action, State: task.State}
+	return &ResultData{Revision: task.Revision, TaskID: task.ID, Owner: task.Owner, ContentOwner: task.ContentOwner, ResourceReceiptID: task.ResourceReceiptID, ObjectID: task.Submission.ObjectID, ContentKind: task.ContentKind, RequestKind: task.Submission.Kind, DecisionID: task.Decision.ID, Action: task.Decision.Action, State: task.State}
 }
 func (s *Service) recordResult(t Transaction, task Task) error {
 	result := "unknown"

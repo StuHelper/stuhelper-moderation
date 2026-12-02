@@ -37,6 +37,9 @@ scenario_tests:
     - privacy_events_test.go#TestWorkNormalizesWrappedAndMultilineErrorsWithoutPoisonLoop
     - linked_reports_test.go#TestRelatedWaitingCountAndLinkedReportResolution
     - linked_reports_test.go#TestDismissCascadesOnlyForReportOrReviewAndRespectsObjectRevision
+    - resource_review_test.go#TestResourceReviewRejectsDismissWithoutChangingTask
+    - resource_review_test.go#TestResourceReviewWaitsForPublicationAndRetriesTheSameDecision
+    - resource_review_test.go#TestResourceReviewWithdrawalEndsTrackedAndOutOfOrderTasks
   CM-05:
     - integration_test.go#TestPolicyScopeReplayAndPrivateDecisionProjection
     - pagination_test.go#TestTimeOrderedTaskPaginationAndQueueSummary
@@ -51,6 +54,7 @@ scenario_tests:
   CM-10:
     - categories_errors_appeal_test.go#TestClosedCategoriesErrorReasonsRetryAfterAndCanAppeal
     - operations_test.go#TestAppealRequiresContentOwnerAndAnotherReviewer
+    - resource_review_test.go#TestResourceReviewRejectsProposalAndAppealUsesOriginalDecision
     - contract_test.go#TestGeneratedAppealSubmissionPreservesRequestFields
     - submission_safety_test.go#TestAppealEnforcesSingleAppealAppliedStateAndRecusal
     - submission_safety_test.go#TestAppealMigrationPreservesHistoricalDuplicates

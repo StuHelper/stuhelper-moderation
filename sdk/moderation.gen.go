@@ -28,6 +28,7 @@ const (
 	DecisionActionIdentity      DecisionAction = "identity"
 	DecisionActionPublish       DecisionAction = "publish"
 	DecisionActionReassign      DecisionAction = "reassign"
+	DecisionActionReject        DecisionAction = "reject"
 	DecisionActionRejectAppend  DecisionAction = "reject_append"
 	DecisionActionRestore       DecisionAction = "restore"
 	DecisionActionUnfeature     DecisionAction = "unfeature"
@@ -54,6 +55,8 @@ func (e DecisionAction) Valid() bool {
 		return true
 	case DecisionActionReassign:
 		return true
+	case DecisionActionReject:
+		return true
 	case DecisionActionRejectAppend:
 		return true
 	case DecisionActionRestore:
@@ -76,6 +79,7 @@ const (
 	DecisionInputActionIdentity      DecisionInputAction = "identity"
 	DecisionInputActionPublish       DecisionInputAction = "publish"
 	DecisionInputActionReassign      DecisionInputAction = "reassign"
+	DecisionInputActionReject        DecisionInputAction = "reject"
 	DecisionInputActionRejectAppend  DecisionInputAction = "reject_append"
 	DecisionInputActionRestore       DecisionInputAction = "restore"
 	DecisionInputActionUnfeature     DecisionInputAction = "unfeature"
@@ -101,6 +105,8 @@ func (e DecisionInputAction) Valid() bool {
 	case DecisionInputActionPublish:
 		return true
 	case DecisionInputActionReassign:
+		return true
+	case DecisionInputActionReject:
 		return true
 	case DecisionInputActionRejectAppend:
 		return true
@@ -749,6 +755,7 @@ type DecisionAction string
 
 // DecisionInput defines model for DecisionInput.
 type DecisionInput struct {
+	// Action Use publish or reject for a submitted resource version, restore or dismiss for a resource appeal, hide/delete/dismiss for a complaint, and delete/dismiss for a withdrawal request.
 	Action DecisionInputAction `json:"action"`
 
 	// AppendId 此任务对应的单条追评 ID。追评裁决须与任务一致。
@@ -799,7 +806,7 @@ type DecisionInput struct {
 	TeacherIds *[]string `json:"teacher_ids,omitempty"`
 }
 
-// DecisionInputAction defines model for DecisionInput.Action.
+// DecisionInputAction Use publish or reject for a submitted resource version, restore or dismiss for a resource appeal, hide/delete/dismiss for a complaint, and delete/dismiss for a withdrawal request.
 type DecisionInputAction string
 
 // Error defines model for Error.
@@ -1100,21 +1107,25 @@ type TaskView struct {
 	CanAppeal *bool `json:"can_appeal,omitempty"`
 
 	// ContentKind 内容所属类型，例如课业资料 resource 或教师主页 teacher_homepage。
-	ContentKind    *string   `json:"content_kind,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
-	Decision       *Decision `json:"decision,omitempty"`
-	ErrorCode      *string   `json:"error_code,omitempty"`
-	Id             string    `json:"id"`
-	ObjectRevision int64     `json:"object_revision"`
-	PreviousTaskId *string   `json:"previous_task_id,omitempty"`
+	ContentKind *string   `json:"content_kind,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	Decision    *Decision `json:"decision,omitempty"`
+
+	// ErrorCode publication_failed indicates that the linked resource publication stopped and can be retried through the moderation task.
+	ErrorCode      *string `json:"error_code,omitempty"`
+	Id             string  `json:"id"`
+	ObjectRevision int64   `json:"object_revision"`
+	PreviousTaskId *string `json:"previous_task_id,omitempty"`
 
 	// RelatedWaitingCount Number of other waiting tasks on the same target object, visible only to authorized moderators.
-	RelatedWaitingCount *int           `json:"related_waiting_count,omitempty"`
-	Revision            int64          `json:"revision"`
-	SchoolId            string         `json:"school_id"`
-	State               string         `json:"state"`
-	Submission          TaskSubmission `json:"submission"`
-	UpdatedAt           time.Time      `json:"updated_at"`
+	RelatedWaitingCount *int   `json:"related_waiting_count,omitempty"`
+	Revision            int64  `json:"revision"`
+	SchoolId            string `json:"school_id"`
+
+	// State waiting, decided (including pending publication), applied, failed, or cancelled (withdrawn resource proposal).
+	State      string         `json:"state"`
+	Submission TaskSubmission `json:"submission"`
+	UpdatedAt  time.Time      `json:"updated_at"`
 }
 
 // TeacherHomepageComplaint defines model for TeacherHomepageComplaint.

@@ -31,7 +31,7 @@ func (s *Service) Retry(ctx context.Context, p Principal, id, key string, revisi
 			out = cached
 			return nil
 		}
-		if task.State != "failed" || task.Decision == nil || task.ErrorCode != "unavailable" {
+		if task.State != "failed" || task.Decision == nil || (task.ErrorCode != "unavailable" && task.ErrorCode != ErrDecisionFailed.Error()) {
 			return withReason(ErrConflict, "retry_not_allowed")
 		}
 		if task.Revision != revision {
@@ -52,6 +52,8 @@ func (s *Service) Retry(ctx context.Context, p Principal, id, key string, revisi
 		task.State = "decided"
 		task.RetriedBy = p.Subject
 		task.Attempts = 0
+		task.RetryGeneration++
+		task.AwaitingResult = false
 		task.NextAttempt = s.now()
 		task.LeaseUntil = time.Time{}
 		task.ErrorCode = ""

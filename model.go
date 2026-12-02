@@ -16,6 +16,11 @@ var (
 	ErrForbidden       = errors.New("forbidden")
 	ErrConflict        = errors.New("conflict")
 	ErrUnavailable     = errors.New("unavailable")
+
+	// ErrDecisionPending reports a durable operation whose result is still pending.
+	ErrDecisionPending = errors.New("decision pending")
+	// ErrDecisionFailed reports that resource publication ended in failure.
+	ErrDecisionFailed = errors.New("publication_failed")
 )
 
 // ReasonError attaches a closed i18n-ready reason code and optional retry cooldown
@@ -65,50 +70,57 @@ type PolicyView struct {
 	Source     string  `json:"source"`
 }
 type Submission struct {
-	AppendID       string   `json:"append_id,omitempty"`
-	PreviousTaskID string   `json:"previous_task_id,omitempty"`
-	ObjectID       string   `json:"object_id"`
-	Kind           string   `json:"kind"`
-	Category       string   `json:"category,omitempty"`
-	Reason         string   `json:"reason"`
-	Evidence       []string `json:"evidence"`
-	ProposedBody   string   `json:"proposed_body,omitempty"`
+	ResourceReceiptID string   `json:"-"`
+	AppendID          string   `json:"append_id,omitempty"`
+	PreviousTaskID    string   `json:"previous_task_id,omitempty"`
+	ObjectID          string   `json:"object_id"`
+	Kind              string   `json:"kind"`
+	Category          string   `json:"category,omitempty"`
+	Reason            string   `json:"reason"`
+	Evidence          []string `json:"evidence"`
+	ProposedBody      string   `json:"proposed_body,omitempty"`
 }
 type Decision struct {
-	AppendID         string   `json:"append_id,omitempty"`
-	TeacherIDs       []string `json:"teacher_ids,omitzero"`
-	EvidenceRevision string   `json:"evidence_revision,omitempty"`
-	ID               string   `json:"id"`
-	ObjectID         string   `json:"object_id"`
-	Revision         int64    `json:"revision"`
-	Action           string   `json:"action"`
-	Category         string   `json:"category,omitempty"`
-	Body             *string  `json:"body,omitempty"`
-	Subject          string   `json:"subject,omitempty"`
-	AuthorHandle     string   `json:"author_handle,omitempty"`
-	Signed           bool     `json:"signed"`
-	Reason           string   `json:"reason"`
+	PreviousDecisionID string   `json:"-"`
+	RetryGeneration    int64    `json:"-"`
+	RetryActor         string   `json:"-"`
+	AppendID           string   `json:"append_id,omitempty"`
+	TeacherIDs         []string `json:"teacher_ids,omitzero"`
+	EvidenceRevision   string   `json:"evidence_revision,omitempty"`
+	ID                 string   `json:"id"`
+	ObjectID           string   `json:"object_id"`
+	Revision           int64    `json:"revision"`
+	Action             string   `json:"action"`
+	Category           string   `json:"category,omitempty"`
+	Body               *string  `json:"body,omitempty"`
+	Subject            string   `json:"subject,omitempty"`
+	AuthorHandle       string   `json:"author_handle,omitempty"`
+	Signed             bool     `json:"signed"`
+	Reason             string   `json:"reason"`
 }
 type Task struct {
-	ContentOwner   string     `json:"content_owner,omitempty"`
-	ContentKind    string     `json:"content_kind,omitempty"`
-	ID             string     `json:"id"`
-	SchoolID       string     `json:"school_id"`
-	Owner          string     `json:"owner"`
-	Submission     Submission `json:"submission"`
-	ObjectRevision int64      `json:"object_revision"`
-	Revision       int64      `json:"revision"`
-	State          string     `json:"state"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
-	Decision       *Decision  `json:"decision,omitempty"`
-	DecidedBy      string     `json:"decided_by,omitempty"`
-	RetriedBy      string     `json:"retried_by,omitempty"`
-	DecidedAt      *time.Time `json:"decided_at,omitempty"`
-	Attempts       int        `json:"attempts"`
-	NextAttempt    time.Time  `json:"next_attempt"`
-	LeaseUntil     time.Time  `json:"lease_until"`
-	ErrorCode      string     `json:"error_code,omitempty"`
+	ResourceReceiptID string     `json:"resource_receipt_id,omitempty"`
+	ContentOwner      string     `json:"content_owner,omitempty"`
+	ContentKind       string     `json:"content_kind,omitempty"`
+	ID                string     `json:"id"`
+	SchoolID          string     `json:"school_id"`
+	Owner             string     `json:"owner"`
+	Submission        Submission `json:"submission"`
+	ObjectRevision    int64      `json:"object_revision"`
+	Revision          int64      `json:"revision"`
+	State             string     `json:"state"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+	Decision          *Decision  `json:"decision,omitempty"`
+	DecidedBy         string     `json:"decided_by,omitempty"`
+	RetriedBy         string     `json:"retried_by,omitempty"`
+	DecidedAt         *time.Time `json:"decided_at,omitempty"`
+	Attempts          int        `json:"attempts"`
+	RetryGeneration   int64      `json:"retry_generation,omitempty"`
+	AwaitingResult    bool       `json:"awaiting_result,omitempty"`
+	NextAttempt       time.Time  `json:"next_attempt"`
+	LeaseUntil        time.Time  `json:"lease_until"`
+	ErrorCode         string     `json:"error_code,omitempty"`
 }
 type TaskView struct {
 	RelatedWaitingCount *int       `json:"related_waiting_count,omitempty"`
