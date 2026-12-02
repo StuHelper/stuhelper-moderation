@@ -2538,10 +2538,11 @@
           },
           "kind": {
             "type": "string",
-            "description": "Content kind: course, mentor, reply, or resource. Resources default to pending review."
+            "description": "Content kind: course, mentor, reply, or resource."
           },
           "mode": {
             "type": "string",
+            "description": "Resource policies use pending (manual review) and can configure blocked terms.",
             "enum": [
               "published",
               "pending",
@@ -2784,6 +2785,7 @@
           },
           "mode": {
             "type": "string",
+            "description": "Resource previews accept pending or use the effective manual review mode.",
             "enum": [
               "published",
               "pending",

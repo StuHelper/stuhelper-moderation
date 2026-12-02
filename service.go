@@ -470,7 +470,7 @@ func (s *Service) Check(ctx context.Context, school, kind, title, body string) (
 	if len(matched) > 0 {
 		return "blocked", nil
 	}
-	if !slices.Contains([]string{"published", "pending", "review"}, policy.Mode) {
+	if !validPolicyMode(kind, policy.Mode) {
 		return "", ErrUnavailable
 	}
 	return policy.Mode, nil
@@ -765,7 +765,7 @@ func (s *Service) SetPolicy(ctx context.Context, p Principal, key string, policy
 		return withReason(ErrInput, "invalid_parameter")
 	}
 	legacyHash := digest(policy)
-	if !keyOK(policy.SchoolID) || !slices.Contains([]string{"course", "mentor", "reply", "resource"}, policy.Kind) || !slices.Contains([]string{"published", "pending", "review"}, policy.Mode) {
+	if !keyOK(policy.SchoolID) || !slices.Contains([]string{"course", "mentor", "reply", "resource"}, policy.Kind) || !validPolicyMode(policy.Kind, policy.Mode) {
 		return withReason(ErrInput, "invalid_parameter")
 	}
 	normalized, err := normalizeBlockedTerms(policy.BlockedTerms)

@@ -379,9 +379,12 @@ export interface components {
         };
         Policy: {
             school_id: string;
-            /** @description Content kind: course, mentor, reply, or resource. Resources default to pending review. */
+            /** @description Content kind: course, mentor, reply, or resource. */
             kind: string;
-            /** @enum {string} */
+            /**
+             * @description Resource policies use pending (manual review) and can configure blocked terms.
+             * @enum {string}
+             */
             mode: "published" | "pending" | "review";
             blocked_terms: string[];
             /** Format: int64 */
@@ -446,7 +449,10 @@ export interface components {
             kind: "course" | "mentor" | "reply" | "resource";
             title?: string;
             body: string;
-            /** @enum {string} */
+            /**
+             * @description Resource previews accept pending or use the effective manual review mode.
+             * @enum {string}
+             */
             mode?: "published" | "pending" | "review";
             blocked_terms?: string[];
         };

@@ -899,14 +899,16 @@ type HealthSnapshot struct {
 type Policy struct {
 	BlockedTerms []string `json:"blocked_terms"`
 
-	// Kind Content kind: course, mentor, reply, or resource. Resources default to pending review.
-	Kind     string     `json:"kind"`
+	// Kind Content kind: course, mentor, reply, or resource.
+	Kind string `json:"kind"`
+
+	// Mode Resource policies use pending (manual review) and can configure blocked terms.
 	Mode     PolicyMode `json:"mode"`
 	Revision int64      `json:"revision"`
 	SchoolId string     `json:"school_id"`
 }
 
-// PolicyMode defines model for Policy.Mode.
+// PolicyMode Resource policies use pending (manual review) and can configure blocked terms.
 type PolicyMode string
 
 // PolicyPreview defines model for PolicyPreview.
@@ -928,18 +930,20 @@ type PolicyPreviewSource string
 
 // PolicyPreviewInput defines model for PolicyPreviewInput.
 type PolicyPreviewInput struct {
-	BlockedTerms *[]string               `json:"blocked_terms,omitempty"`
-	Body         string                  `json:"body"`
-	Kind         PolicyPreviewInputKind  `json:"kind"`
-	Mode         *PolicyPreviewInputMode `json:"mode,omitempty"`
-	SchoolId     string                  `json:"school_id"`
-	Title        *string                 `json:"title,omitempty"`
+	BlockedTerms *[]string              `json:"blocked_terms,omitempty"`
+	Body         string                 `json:"body"`
+	Kind         PolicyPreviewInputKind `json:"kind"`
+
+	// Mode Resource previews accept pending or use the effective manual review mode.
+	Mode     *PolicyPreviewInputMode `json:"mode,omitempty"`
+	SchoolId string                  `json:"school_id"`
+	Title    *string                 `json:"title,omitempty"`
 }
 
 // PolicyPreviewInputKind defines model for PolicyPreviewInput.Kind.
 type PolicyPreviewInputKind string
 
-// PolicyPreviewInputMode defines model for PolicyPreviewInput.Mode.
+// PolicyPreviewInputMode Resource previews accept pending or use the effective manual review mode.
 type PolicyPreviewInputMode string
 
 // PolicyView defines model for PolicyView.

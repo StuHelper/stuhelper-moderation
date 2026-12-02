@@ -43,6 +43,7 @@ scenario_tests:
     - pagination_test.go#TestMigratedTimestampCursorUsesDatabasePrecision
     - policies_test.go#TestEffectivePolicyAndAdminInitiatedReviewAreScoped
     - policies_test.go#TestResourcePolicyDefaultsToReviewAndUsesScopedQueue
+    - policies_test.go#TestResourcePolicyCanOnlyConfigureBlockedTerms
     - privacy_events_test.go#TestDecisionProjectionHidesEnrollmentEvidenceAndSignedState
     - privacy_events_test.go#TestDecisionAndBatchReplayWireCompatibility
     - recusal_policy_preview_test.go#TestModeratorConflictOfInterestRecusalAndSuperAdminExemption
