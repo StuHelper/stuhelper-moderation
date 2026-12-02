@@ -1263,7 +1263,9 @@ type SetPolicyParams struct {
 type ListTasksParams struct {
 	SchoolId *string `form:"school_id,omitempty" json:"school_id,omitempty"`
 	State    *string `form:"state,omitempty" json:"state,omitempty"`
-	After    *string `form:"after,omitempty" json:"after,omitempty"`
+
+	// After Use the opaque next_cursor from the previous task page with the same order and filters.
+	After *string `form:"after,omitempty" json:"after,omitempty"`
 
 	// Order Sort order: oldest (created_at ASC, default for admin), newest (created_at DESC), or updated_desc (updated_at DESC, default for user).
 	Order *ListTasksParamsOrder `form:"order,omitempty" json:"order,omitempty"`
@@ -1304,12 +1306,14 @@ type PreviewBatchParams struct {
 
 // ListTaskPageParams defines parameters for ListTaskPage.
 type ListTaskPageParams struct {
-	SchoolId *string                  `form:"school_id,omitempty" json:"school_id,omitempty"`
-	State    *string                  `form:"state,omitempty" json:"state,omitempty"`
-	After    *string                  `form:"after,omitempty" json:"after,omitempty"`
-	Order    *ListTaskPageParamsOrder `form:"order,omitempty" json:"order,omitempty"`
-	Limit    *int                     `form:"limit,omitempty" json:"limit,omitempty"`
-	Admin    *string                  `form:"admin,omitempty" json:"admin,omitempty"`
+	SchoolId *string `form:"school_id,omitempty" json:"school_id,omitempty"`
+	State    *string `form:"state,omitempty" json:"state,omitempty"`
+
+	// After Use the opaque next_cursor from the previous task page with the same order and filters.
+	After *string                  `form:"after,omitempty" json:"after,omitempty"`
+	Order *ListTaskPageParamsOrder `form:"order,omitempty" json:"order,omitempty"`
+	Limit *int                     `form:"limit,omitempty" json:"limit,omitempty"`
+	Admin *string                  `form:"admin,omitempty" json:"admin,omitempty"`
 
 	// ContentKind 按内容类型筛选。使用 teacher_homepage 时读取教师主页投诉。
 	ContentKind *string `form:"content_kind,omitempty" json:"content_kind,omitempty"`

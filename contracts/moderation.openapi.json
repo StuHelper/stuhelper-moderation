@@ -120,6 +120,7 @@
           {
             "in": "query",
             "name": "after",
+            "description": "Use the opaque next_cursor from the previous task page with the same order and filters.",
             "schema": {
               "type": "string",
               "maxLength": 256
@@ -411,6 +412,7 @@
           {
             "in": "query",
             "name": "after",
+            "description": "Use the opaque next_cursor from the previous task page with the same order and filters.",
             "schema": {
               "type": "string",
               "maxLength": 256

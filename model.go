@@ -187,7 +187,6 @@ type Transaction interface {
 	Task(string) (Task, error)
 	Active(owner, object, kind string) (Task, error)
 	SaveTask(Task) error
-	List(owner, school, state, after string, limit int) ([]Task, error)
 	Ready(time.Time, int) ([]Task, error)
 	Policy(school, kind string) (Policy, error)
 	SavePolicy(Policy) error

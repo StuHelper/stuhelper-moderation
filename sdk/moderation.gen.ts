@@ -642,6 +642,7 @@ export interface operations {
             query?: {
                 school_id?: string;
                 state?: string;
+                /** @description Use the opaque next_cursor from the previous task page with the same order and filters. */
                 after?: string;
                 /** @description Sort order: oldest (created_at ASC, default for admin), newest (created_at DESC), or updated_desc (updated_at DESC, default for user). */
                 order?: "oldest" | "newest" | "updated_desc";
@@ -827,6 +828,7 @@ export interface operations {
             query?: {
                 school_id?: string;
                 state?: string;
+                /** @description Use the opaque next_cursor from the previous task page with the same order and filters. */
                 after?: string;
                 order?: "oldest" | "newest" | "updated_desc";
                 limit?: number;
