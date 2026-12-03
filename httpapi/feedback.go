@@ -127,14 +127,23 @@ func (h FeedbackHandler) list(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	q := r.URL.Query()
+	filter, err := FeedbackListFilter(r.URL.Query())
+	if err != nil {
+		respondFeedback(w, nil, err)
+		return
+	}
+	out, err := h.Service.List(r.Context(), actor, filter)
+	respondFeedback(w, out, err)
+}
+
+// FeedbackListFilter applies the feedback list query contract in both hosts.
+func FeedbackListFilter(q url.Values) (f.Filter, error) {
 	limit := 25
 	if raw := q.Get("limit"); raw != "" {
 		var err error
 		limit, err = strconv.Atoi(raw)
 		if err != nil {
-			respondFeedback(w, nil, f.ErrInvalid)
-			return
+			return f.Filter{}, f.ErrInvalid
 		}
 	}
 	filter := f.Filter{
@@ -149,14 +158,12 @@ func (h FeedbackHandler) list(w http.ResponseWriter, r *http.Request) {
 	if q.Has("suspicious") {
 		raw := q.Get("suspicious")
 		if raw != "true" && raw != "false" {
-			respondFeedback(w, nil, f.ErrInvalid)
-			return
+			return f.Filter{}, f.ErrInvalid
 		}
 		b := raw == "true"
 		filter.Suspicious = &b
 	}
-	out, err := h.Service.List(r.Context(), actor, filter)
-	respondFeedback(w, out, err)
+	return filter, nil
 }
 
 func (h FeedbackHandler) get(w http.ResponseWriter, r *http.Request) {
@@ -183,11 +190,7 @@ func (h FeedbackHandler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.Service.Update(r.Context(), actor, r.PathValue("id"), r.Header.Get("Idempotency-Key"), u)
-	if err != nil {
-		respondFeedback(w, nil, err)
-		return
-	}
-	respondFeedback(w, presentFeedbackOutcome(out, h.now()), nil)
+	respondFeedback(w, out, err)
 }
 
 func (h FeedbackHandler) reply(w http.ResponseWriter, r *http.Request) {

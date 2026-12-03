@@ -1,5 +1,5 @@
 id: moderation
-version: 0.7.0 # 模块清单版本。源码发行版本由 Git tag 标识。
+version: 0.8.0 # 模块清单版本。源码发行版本由 Git tag 标识。
 kind: module
 api: 1
 critical: false
@@ -24,7 +24,7 @@ scenario_tests:
     - privacy_events_test.go#TestDecisionProjectionHidesEnrollmentEvidenceAndSignedState
     - batch_validation_runtime_test.go#TestInputValidationFeedbackClockDownloadAuditAndCheckRuntime
   CM-01:
-    - submission_replay_test.go#TestSubmissionReplaysLegacyNilEvidence
+    - submission_replay_test.go#TestSubmissionUsesCanonicalEvidenceDigest
     - complaints_test.go#TestResourceComplaintPortDeduplicatesRetriesAndRejectsPublicBypass
     - teacher_homepage_complaint_test.go#TestResourceComplaintRetentionWaitsForHoldsAndAppealThenQueuesCleanup
     - integration_test.go#TestPendingReportMergesEvidenceAndAuthorRequestsAreScoped
@@ -37,12 +37,16 @@ scenario_tests:
     - privacy_events_test.go#TestWorkNormalizesWrappedAndMultilineErrorsWithoutPoisonLoop
     - linked_reports_test.go#TestRelatedWaitingCountAndLinkedReportResolution
     - linked_reports_test.go#TestDismissCascadesOnlyForReportOrReviewAndRespectsObjectRevision
+    - resource_review_test.go#TestResourceReviewRejectsDismissWithoutChangingTask
+    - resource_review_test.go#TestResourceReviewWaitsForPublicationAndRetriesTheSameDecision
+    - resource_review_test.go#TestResourceReviewWithdrawalEndsTrackedAndOutOfOrderTasks
   CM-05:
     - integration_test.go#TestPolicyScopeReplayAndPrivateDecisionProjection
     - pagination_test.go#TestTimeOrderedTaskPaginationAndQueueSummary
     - pagination_test.go#TestMigratedTimestampCursorUsesDatabasePrecision
     - policies_test.go#TestEffectivePolicyAndAdminInitiatedReviewAreScoped
     - policies_test.go#TestResourcePolicyDefaultsToReviewAndUsesScopedQueue
+    - policies_test.go#TestResourcePolicyCanOnlyConfigureBlockedTerms
     - privacy_events_test.go#TestDecisionProjectionHidesEnrollmentEvidenceAndSignedState
     - privacy_events_test.go#TestDecisionAndBatchReplayWireCompatibility
     - recusal_policy_preview_test.go#TestModeratorConflictOfInterestRecusalAndSuperAdminExemption
@@ -50,6 +54,7 @@ scenario_tests:
   CM-10:
     - categories_errors_appeal_test.go#TestClosedCategoriesErrorReasonsRetryAfterAndCanAppeal
     - operations_test.go#TestAppealRequiresContentOwnerAndAnotherReviewer
+    - resource_review_test.go#TestResourceReviewRejectsProposalAndAppealUsesOriginalDecision
     - contract_test.go#TestGeneratedAppealSubmissionPreservesRequestFields
     - submission_safety_test.go#TestAppealEnforcesSingleAppealAppliedStateAndRecusal
     - submission_safety_test.go#TestAppealMigrationPreservesHistoricalDuplicates
@@ -98,6 +103,8 @@ scenario_tests:
     - feedback_test.go#TestFeedbackConcurrentIngestAuthorizationAndAudit
     - pagination_test.go#TestFeedbackTimeOrderedCursorPagination
     - feedback_workflow_test.go#TestFeedbackHTTPHandlerAssignmentRelatedLinksAndSpamReplyGuard
+    - feedback_workflow_test.go#TestFeedbackUpdateReceiptDoesNotDiscloseMailboxDetails
+    - feedback_workflow_test.go#TestFeedbackUpdateRequiresVerifiedTaskBeforeLinking
   CM-20:
     - feedback_test.go#TestFeedbackReplyUnknownIsNeverResentAndRetentionDeletesMaterials
     - feedback_test.go#TestFeedbackLeapDayRetentionMatchesDatabaseCalendarMonths
@@ -109,7 +116,7 @@ scenario_tests:
   CM-22:
     - violation_categories_test.go#TestFixedCategoriesAndRequiredOtherReason
   CM-23:
-    - violation_categories_test.go#TestFixedCategoryMigrationQueueAndComplaintReplay
+    - violation_categories_test.go#TestFixedCategoryMigrationPreservesComplaintAndQueue
   CM-24:
     - teacher_homepage_complaint_test.go#TestTeacherHomepageComplaintQueueAndScope
     - teacher_homepage_complaint_test.go#TestTeacherHomepageComplaintRetention

@@ -342,7 +342,7 @@ export interface components {
             /** Format: int64 */
             revision: number;
             /** @enum {string} */
-            action: "publish" | "hide" | "restore" | "delete" | "edit" | "identity" | "dismiss" | "feature" | "unfeature" | "reassign" | "approve_append" | "reject_append";
+            action: "publish" | "reject" | "hide" | "restore" | "delete" | "edit" | "identity" | "dismiss" | "feature" | "unfeature" | "reassign" | "approve_append" | "reject_append";
             body?: string;
             subject?: string;
             signed?: boolean;
@@ -361,8 +361,11 @@ export interface components {
             object_id: string;
             /** Format: int64 */
             revision: number;
-            /** @enum {string} */
-            action: "publish" | "hide" | "restore" | "delete" | "edit" | "identity" | "dismiss" | "feature" | "unfeature" | "reassign" | "approve_append" | "reject_append";
+            /**
+             * @description Use publish or reject for a submitted resource version, restore or dismiss for a resource appeal, hide/delete/dismiss for a complaint, and delete/dismiss for a withdrawal request.
+             * @enum {string}
+             */
+            action: "publish" | "reject" | "hide" | "restore" | "delete" | "edit" | "identity" | "dismiss" | "feature" | "unfeature" | "reassign" | "approve_append" | "reject_append";
             body?: string;
             subject?: string;
             signed?: boolean;
@@ -379,9 +382,12 @@ export interface components {
         };
         Policy: {
             school_id: string;
-            /** @description Content kind: course, mentor, reply, or resource. Resources default to pending review. */
+            /** @description Content kind: course, mentor, reply, or resource. */
             kind: string;
-            /** @enum {string} */
+            /**
+             * @description Resource policies use pending (manual review) and can configure blocked terms.
+             * @enum {string}
+             */
             mode: "published" | "pending" | "review";
             blocked_terms: string[];
             /** Format: int64 */
@@ -407,12 +413,14 @@ export interface components {
             object_revision: number;
             /** Format: int64 */
             revision: number;
+            /** @description waiting, decided (including pending publication), applied, failed, or cancelled (withdrawn resource proposal). */
             state: string;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
             updated_at: string;
             decision?: components["schemas"]["Decision"];
+            /** @description publication_failed indicates that the linked resource publication stopped and can be retried through the moderation task. */
             error_code?: string;
             /** @description 内容所属类型，例如课业资料 resource 或教师主页 teacher_homepage。 */
             content_kind?: string;
@@ -446,7 +454,10 @@ export interface components {
             kind: "course" | "mentor" | "reply" | "resource";
             title?: string;
             body: string;
-            /** @enum {string} */
+            /**
+             * @description Resource previews accept pending or use the effective manual review mode.
+             * @enum {string}
+             */
             mode?: "published" | "pending" | "review";
             blocked_terms?: string[];
         };
@@ -514,6 +525,7 @@ export interface components {
             state: "new" | "processing" | "resolved" | "spam";
             assignee: string;
             related_task_id?: string;
+            /** @description Object of the related task, resolved by the server. */
             related_object_id?: string;
             note: string;
             /** Format: int64 */
@@ -525,6 +537,14 @@ export interface components {
             attachments: components["schemas"]["FeedbackAttachment"][];
             replies: components["schemas"]["FeedbackReply"][];
         };
+        /** @description A receipt for the saved mutation. Mailbox detail requires a separate authorized GET. */
+        UpdateFeedbackReceipt: {
+            id: string;
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            state: "new" | "processing" | "resolved" | "spam";
+        };
         FeedbackUpdate: {
             /** Format: int64 */
             revision: number;
@@ -533,8 +553,10 @@ export interface components {
             note: string;
             /** @description Optional target assignee; pass an empty string to unassign or omit to retain current assignee. */
             assignee?: string;
+            /** @description Set true to assign the current operator to an unassigned ticket. Omit assignee when claiming. */
+            claim?: boolean;
+            /** @description Attach a moderation task the acting operator can read. Pass an empty string to unlink or omit to retain the link. */
             related_task_id?: string;
-            related_object_id?: string;
         };
         FeedbackReplyInput: {
             body: string;
@@ -620,6 +642,7 @@ export interface operations {
             query?: {
                 school_id?: string;
                 state?: string;
+                /** @description Use the opaque next_cursor from the previous task page with the same order and filters. */
                 after?: string;
                 /** @description Sort order: oldest (created_at ASC, default for admin), newest (created_at DESC), or updated_desc (updated_at DESC, default for user). */
                 order?: "oldest" | "newest" | "updated_desc";
@@ -805,6 +828,7 @@ export interface operations {
             query?: {
                 school_id?: string;
                 state?: string;
+                /** @description Use the opaque next_cursor from the previous task page with the same order and filters. */
                 after?: string;
                 order?: "oldest" | "newest" | "updated_desc";
                 limit?: number;
@@ -1752,7 +1776,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Feedback"];
+                    "application/json": components["schemas"]["UpdateFeedbackReceipt"];
                 };
             };
             /** @description Invalid request */

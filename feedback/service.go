@@ -390,26 +390,37 @@ func expired(v Message, now time.Time) bool {
 	}
 	return !expiry.After(now)
 }
-func (s *Service) Update(ctx context.Context, actor, id, key string, u Update) (Message, error) {
+func (s *Service) Update(ctx context.Context, actor, id, key string, u Update) (UpdateReceipt, error) {
 	if e := s.allowed(ctx, actor, "manage"); e != nil {
-		return Message{}, e
+		return UpdateReceipt{}, e
 	}
 	if !validState(u.State) || u.Revision < 1 || !validText(u.Note, 10000) || !validIdempotencyKey(key) {
-		return Message{}, ErrInvalid
+		return UpdateReceipt{}, ErrInvalid
+	}
+	if u.Claim && (u.Assignee != nil || !validIdentifier(actor, 256)) {
+		return UpdateReceipt{}, ErrInvalid
 	}
 	if u.Assignee != nil && *u.Assignee != "" && !validIdentifier(*u.Assignee, 256) {
-		return Message{}, ErrInvalid
+		return UpdateReceipt{}, ErrInvalid
 	}
 	if u.RelatedTaskID != nil && *u.RelatedTaskID != "" && !validASCIIKey(*u.RelatedTaskID, 128) {
-		return Message{}, ErrInvalid
+		return UpdateReceipt{}, ErrInvalid
 	}
-	if u.RelatedObjectID != nil && *u.RelatedObjectID != "" && !validASCIIKey(*u.RelatedObjectID, 128) {
-		return Message{}, ErrInvalid
+	var relatedObject string
+	if u.RelatedTaskID != nil && *u.RelatedTaskID != "" {
+		if s.LookupTask == nil {
+			return UpdateReceipt{}, ErrUnavailable
+		}
+		var err error
+		relatedObject, err = s.LookupTask(ctx, actor, *u.RelatedTaskID)
+		if err != nil {
+			return UpdateReceipt{}, err
+		}
 	}
 	request, _ := json.Marshal(u)
 	hash := Digest(string(request))
 	rk := Digest(actor + ":update:" + id + ":" + key)
-	var out Message
+	var out UpdateReceipt
 	e := s.Repo.Transaction(ctx, func(tx Tx) error {
 		if e := lockCase(tx, id); e != nil {
 			return e
@@ -433,16 +444,17 @@ func (s *Service) Update(ctx context.Context, actor, id, key string, u Update) (
 		}
 		v.State = u.State
 		v.Note = u.Note
-		if u.Assignee != nil {
-			v.Assignee = *u.Assignee
-		} else if v.Assignee == "" {
+		if u.Claim {
+			if v.Assignee != "" {
+				return ErrConflict
+			}
 			v.Assignee = actor
+		} else if u.Assignee != nil {
+			v.Assignee = *u.Assignee
 		}
 		if u.RelatedTaskID != nil {
 			v.RelatedTaskID = *u.RelatedTaskID
-		}
-		if u.RelatedObjectID != nil {
-			v.RelatedObjectID = *u.RelatedObjectID
+			v.RelatedObjectID = relatedObject
 		}
 		v.Revision++
 		if v.State == "resolved" || v.State == "spam" {
@@ -459,7 +471,7 @@ func (s *Service) Update(ctx context.Context, actor, id, key string, u Update) (
 		if e = tx.Audit(actor, "update", id, s.now()); e != nil {
 			return e
 		}
-		out = v
+		out = UpdateReceipt{ID: v.ID, Revision: v.Revision, State: v.State}
 		b, e = json.Marshal(out)
 		if e != nil {
 			return e

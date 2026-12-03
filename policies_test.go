@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	m "github.com/StuHelper/stuhelper-moderation"
+	"github.com/StuHelper/stuhelper-moderation/postgres"
 )
 
 func TestEffectivePolicyAndAdminInitiatedReviewAreScoped(t *testing.T) {
@@ -78,5 +79,46 @@ func TestResourcePolicyDefaultsToReviewAndUsesScopedQueue(t *testing.T) {
 	}
 	if _, e = s.FilteredList(ctx, admin, m.TaskFilter{School: "other-school", ContentKind: "resource", Admin: true, Limit: 20}); !errors.Is(e, m.ErrForbidden) {
 		t.Fatal(e)
+	}
+}
+
+func TestResourcePolicyCanOnlyConfigureBlockedTerms(t *testing.T) {
+	repo, migration := database(t)
+	s := &m.Service{Repo: repo, Access: access{}}
+	ctx := context.Background()
+	admin := m.Principal{Subject: "admin"}
+	for _, mode := range []string{"published", "review"} {
+		policy := m.Policy{SchoolID: "school", Kind: "resource", Mode: mode, BlockedTerms: []string{"blocked"}}
+		if err := s.SetPolicy(ctx, admin, "resource-policy", policy); !errors.Is(err, m.ErrInput) {
+			t.Fatalf("resource mode %s accepted: %v", mode, err)
+		}
+		if _, err := s.PreviewPolicy(ctx, admin, m.PolicyPreviewInput{SchoolID: "school", Kind: "resource", Mode: &mode, Body: "Allowed"}); !errors.Is(err, m.ErrInput) {
+			t.Fatalf("unsupported resource mode previewed: %s (%v)", mode, err)
+		}
+	}
+	stored, err := s.GetPolicy(ctx, admin, "school", "resource")
+	if err != nil || stored.Configured != nil {
+		t.Fatalf("unsupported policy was persisted: %+v %v", stored, err)
+	}
+	preview, err := s.PreviewPolicy(ctx, admin, m.PolicyPreviewInput{SchoolID: "school", Kind: "resource", Body: "Blocked sample", BlockedTerms: []string{"blocked"}})
+	if err != nil || preview.EffectiveMode != "pending" || preview.Result != "blocked" {
+		t.Fatalf("resource preview = %+v (%v)", preview, err)
+	}
+	if err := s.Repo.Transaction(ctx, func(tx m.Transaction) error {
+		return tx.SavePolicy(m.Policy{SchoolID: "school", Kind: "resource", Mode: "review", BlockedTerms: []string{"sample"}, Revision: 3})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := migration.Exec(postgres.Schema); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stored, err = s.GetPolicy(ctx, admin, "school", "resource")
+	if err != nil || stored.Effective.Mode != "pending" || stored.Effective.Revision != 4 {
+		t.Fatalf("persisted resource policy migration = %+v (%v)", stored, err)
+	}
+	if decision, err := s.Check(ctx, "school", "resource", "Title", "sample"); err != nil || decision != "blocked" {
+		t.Fatalf("persisted blocked term lost: %s (%v)", decision, err)
 	}
 }

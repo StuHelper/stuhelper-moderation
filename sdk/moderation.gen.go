@@ -28,6 +28,7 @@ const (
 	DecisionActionIdentity      DecisionAction = "identity"
 	DecisionActionPublish       DecisionAction = "publish"
 	DecisionActionReassign      DecisionAction = "reassign"
+	DecisionActionReject        DecisionAction = "reject"
 	DecisionActionRejectAppend  DecisionAction = "reject_append"
 	DecisionActionRestore       DecisionAction = "restore"
 	DecisionActionUnfeature     DecisionAction = "unfeature"
@@ -54,6 +55,8 @@ func (e DecisionAction) Valid() bool {
 		return true
 	case DecisionActionReassign:
 		return true
+	case DecisionActionReject:
+		return true
 	case DecisionActionRejectAppend:
 		return true
 	case DecisionActionRestore:
@@ -76,6 +79,7 @@ const (
 	DecisionInputActionIdentity      DecisionInputAction = "identity"
 	DecisionInputActionPublish       DecisionInputAction = "publish"
 	DecisionInputActionReassign      DecisionInputAction = "reassign"
+	DecisionInputActionReject        DecisionInputAction = "reject"
 	DecisionInputActionRejectAppend  DecisionInputAction = "reject_append"
 	DecisionInputActionRestore       DecisionInputAction = "restore"
 	DecisionInputActionUnfeature     DecisionInputAction = "unfeature"
@@ -101,6 +105,8 @@ func (e DecisionInputAction) Valid() bool {
 	case DecisionInputActionPublish:
 		return true
 	case DecisionInputActionReassign:
+		return true
+	case DecisionInputActionReject:
 		return true
 	case DecisionInputActionRejectAppend:
 		return true
@@ -482,6 +488,30 @@ func (e TaskSubmissionKind) Valid() bool {
 	}
 }
 
+// Defines values for UpdateFeedbackReceiptState.
+const (
+	UpdateFeedbackReceiptStateNew        UpdateFeedbackReceiptState = "new"
+	UpdateFeedbackReceiptStateProcessing UpdateFeedbackReceiptState = "processing"
+	UpdateFeedbackReceiptStateResolved   UpdateFeedbackReceiptState = "resolved"
+	UpdateFeedbackReceiptStateSpam       UpdateFeedbackReceiptState = "spam"
+)
+
+// Valid indicates whether the value is a known member of the UpdateFeedbackReceiptState enum.
+func (e UpdateFeedbackReceiptState) Valid() bool {
+	switch e {
+	case UpdateFeedbackReceiptStateNew:
+		return true
+	case UpdateFeedbackReceiptStateProcessing:
+		return true
+	case UpdateFeedbackReceiptStateResolved:
+		return true
+	case UpdateFeedbackReceiptStateSpam:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ViolationCategory.
 const (
 	ViolationCategoryAcademicIntegrity        ViolationCategory = "academic_integrity"
@@ -725,6 +755,7 @@ type DecisionAction string
 
 // DecisionInput defines model for DecisionInput.
 type DecisionInput struct {
+	// Action Use publish or reject for a submitted resource version, restore or dismiss for a resource appeal, hide/delete/dismiss for a complaint, and delete/dismiss for a withdrawal request.
 	Action DecisionInputAction `json:"action"`
 
 	// AppendId 此任务对应的单条追评 ID。追评裁决须与任务一致。
@@ -775,7 +806,7 @@ type DecisionInput struct {
 	TeacherIds *[]string `json:"teacher_ids,omitempty"`
 }
 
-// DecisionInputAction defines model for DecisionInput.Action.
+// DecisionInputAction Use publish or reject for a submitted resource version, restore or dismiss for a resource appeal, hide/delete/dismiss for a complaint, and delete/dismiss for a withdrawal request.
 type DecisionInputAction string
 
 // Error defines model for Error.
@@ -797,14 +828,16 @@ type Feedback struct {
 	Id                    string               `json:"id"`
 	Note                  string               `json:"note"`
 	ReceivedAt            time.Time            `json:"received_at"`
-	RelatedObjectId       *string              `json:"related_object_id,omitempty"`
-	RelatedTaskId         *string              `json:"related_task_id,omitempty"`
-	Replies               []FeedbackReply      `json:"replies"`
-	Revision              int64                `json:"revision"`
-	Sender                string               `json:"sender"`
-	State                 FeedbackState        `json:"state"`
-	Subject               string               `json:"subject"`
-	Suspicious            bool                 `json:"suspicious"`
+
+	// RelatedObjectId Object of the related task, resolved by the server.
+	RelatedObjectId *string         `json:"related_object_id,omitempty"`
+	RelatedTaskId   *string         `json:"related_task_id,omitempty"`
+	Replies         []FeedbackReply `json:"replies"`
+	Revision        int64           `json:"revision"`
+	Sender          string          `json:"sender"`
+	State           FeedbackState   `json:"state"`
+	Subject         string          `json:"subject"`
+	Suspicious      bool            `json:"suspicious"`
 }
 
 // FeedbackState defines model for Feedback.State.
@@ -848,12 +881,16 @@ type FeedbackReplyInput struct {
 // FeedbackUpdate defines model for FeedbackUpdate.
 type FeedbackUpdate struct {
 	// Assignee Optional target assignee; pass an empty string to unassign or omit to retain current assignee.
-	Assignee        *string             `json:"assignee,omitempty"`
-	Note            string              `json:"note"`
-	RelatedObjectId *string             `json:"related_object_id,omitempty"`
-	RelatedTaskId   *string             `json:"related_task_id,omitempty"`
-	Revision        int64               `json:"revision"`
-	State           FeedbackUpdateState `json:"state"`
+	Assignee *string `json:"assignee,omitempty"`
+
+	// Claim Set true to assign the current operator to an unassigned ticket. Omit assignee when claiming.
+	Claim *bool  `json:"claim,omitempty"`
+	Note  string `json:"note"`
+
+	// RelatedTaskId Attach a moderation task the acting operator can read. Pass an empty string to unlink or omit to retain the link.
+	RelatedTaskId *string             `json:"related_task_id,omitempty"`
+	Revision      int64               `json:"revision"`
+	State         FeedbackUpdateState `json:"state"`
 }
 
 // FeedbackUpdateState defines model for FeedbackUpdate.State.
@@ -875,14 +912,16 @@ type HealthSnapshot struct {
 type Policy struct {
 	BlockedTerms []string `json:"blocked_terms"`
 
-	// Kind Content kind: course, mentor, reply, or resource. Resources default to pending review.
-	Kind     string     `json:"kind"`
+	// Kind Content kind: course, mentor, reply, or resource.
+	Kind string `json:"kind"`
+
+	// Mode Resource policies use pending (manual review) and can configure blocked terms.
 	Mode     PolicyMode `json:"mode"`
 	Revision int64      `json:"revision"`
 	SchoolId string     `json:"school_id"`
 }
 
-// PolicyMode defines model for Policy.Mode.
+// PolicyMode Resource policies use pending (manual review) and can configure blocked terms.
 type PolicyMode string
 
 // PolicyPreview defines model for PolicyPreview.
@@ -904,18 +943,20 @@ type PolicyPreviewSource string
 
 // PolicyPreviewInput defines model for PolicyPreviewInput.
 type PolicyPreviewInput struct {
-	BlockedTerms *[]string               `json:"blocked_terms,omitempty"`
-	Body         string                  `json:"body"`
-	Kind         PolicyPreviewInputKind  `json:"kind"`
-	Mode         *PolicyPreviewInputMode `json:"mode,omitempty"`
-	SchoolId     string                  `json:"school_id"`
-	Title        *string                 `json:"title,omitempty"`
+	BlockedTerms *[]string              `json:"blocked_terms,omitempty"`
+	Body         string                 `json:"body"`
+	Kind         PolicyPreviewInputKind `json:"kind"`
+
+	// Mode Resource previews accept pending or use the effective manual review mode.
+	Mode     *PolicyPreviewInputMode `json:"mode,omitempty"`
+	SchoolId string                  `json:"school_id"`
+	Title    *string                 `json:"title,omitempty"`
 }
 
 // PolicyPreviewInputKind defines model for PolicyPreviewInput.Kind.
 type PolicyPreviewInputKind string
 
-// PolicyPreviewInputMode defines model for PolicyPreviewInput.Mode.
+// PolicyPreviewInputMode Resource previews accept pending or use the effective manual review mode.
 type PolicyPreviewInputMode string
 
 // PolicyView defines model for PolicyView.
@@ -1072,21 +1113,25 @@ type TaskView struct {
 	CanAppeal *bool `json:"can_appeal,omitempty"`
 
 	// ContentKind 内容所属类型，例如课业资料 resource 或教师主页 teacher_homepage。
-	ContentKind    *string   `json:"content_kind,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
-	Decision       *Decision `json:"decision,omitempty"`
-	ErrorCode      *string   `json:"error_code,omitempty"`
-	Id             string    `json:"id"`
-	ObjectRevision int64     `json:"object_revision"`
-	PreviousTaskId *string   `json:"previous_task_id,omitempty"`
+	ContentKind *string   `json:"content_kind,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	Decision    *Decision `json:"decision,omitempty"`
+
+	// ErrorCode publication_failed indicates that the linked resource publication stopped and can be retried through the moderation task.
+	ErrorCode      *string `json:"error_code,omitempty"`
+	Id             string  `json:"id"`
+	ObjectRevision int64   `json:"object_revision"`
+	PreviousTaskId *string `json:"previous_task_id,omitempty"`
 
 	// RelatedWaitingCount Number of other waiting tasks on the same target object, visible only to authorized moderators.
-	RelatedWaitingCount *int           `json:"related_waiting_count,omitempty"`
-	Revision            int64          `json:"revision"`
-	SchoolId            string         `json:"school_id"`
-	State               string         `json:"state"`
-	Submission          TaskSubmission `json:"submission"`
-	UpdatedAt           time.Time      `json:"updated_at"`
+	RelatedWaitingCount *int   `json:"related_waiting_count,omitempty"`
+	Revision            int64  `json:"revision"`
+	SchoolId            string `json:"school_id"`
+
+	// State waiting, decided (including pending publication), applied, failed, or cancelled (withdrawn resource proposal).
+	State      string         `json:"state"`
+	Submission TaskSubmission `json:"submission"`
+	UpdatedAt  time.Time      `json:"updated_at"`
 }
 
 // TeacherHomepageComplaint defines model for TeacherHomepageComplaint.
@@ -1138,6 +1183,16 @@ type TeacherHomepageComplaintTarget struct {
 	// Visible 当前存在可展示的教师主页资料。
 	Visible bool `json:"visible"`
 }
+
+// UpdateFeedbackReceipt A receipt for the saved mutation. Mailbox detail requires a separate authorized GET.
+type UpdateFeedbackReceipt struct {
+	Id       string                     `json:"id"`
+	Revision int64                      `json:"revision"`
+	State    UpdateFeedbackReceiptState `json:"state"`
+}
+
+// UpdateFeedbackReceiptState defines model for UpdateFeedbackReceipt.State.
+type UpdateFeedbackReceiptState string
 
 // ViolationCategory 固定的违规与处置分类代码。
 //
@@ -1208,7 +1263,9 @@ type SetPolicyParams struct {
 type ListTasksParams struct {
 	SchoolId *string `form:"school_id,omitempty" json:"school_id,omitempty"`
 	State    *string `form:"state,omitempty" json:"state,omitempty"`
-	After    *string `form:"after,omitempty" json:"after,omitempty"`
+
+	// After Use the opaque next_cursor from the previous task page with the same order and filters.
+	After *string `form:"after,omitempty" json:"after,omitempty"`
 
 	// Order Sort order: oldest (created_at ASC, default for admin), newest (created_at DESC), or updated_desc (updated_at DESC, default for user).
 	Order *ListTasksParamsOrder `form:"order,omitempty" json:"order,omitempty"`
@@ -1249,12 +1306,14 @@ type PreviewBatchParams struct {
 
 // ListTaskPageParams defines parameters for ListTaskPage.
 type ListTaskPageParams struct {
-	SchoolId *string                  `form:"school_id,omitempty" json:"school_id,omitempty"`
-	State    *string                  `form:"state,omitempty" json:"state,omitempty"`
-	After    *string                  `form:"after,omitempty" json:"after,omitempty"`
-	Order    *ListTaskPageParamsOrder `form:"order,omitempty" json:"order,omitempty"`
-	Limit    *int                     `form:"limit,omitempty" json:"limit,omitempty"`
-	Admin    *string                  `form:"admin,omitempty" json:"admin,omitempty"`
+	SchoolId *string `form:"school_id,omitempty" json:"school_id,omitempty"`
+	State    *string `form:"state,omitempty" json:"state,omitempty"`
+
+	// After Use the opaque next_cursor from the previous task page with the same order and filters.
+	After *string                  `form:"after,omitempty" json:"after,omitempty"`
+	Order *ListTaskPageParamsOrder `form:"order,omitempty" json:"order,omitempty"`
+	Limit *int                     `form:"limit,omitempty" json:"limit,omitempty"`
+	Admin *string                  `form:"admin,omitempty" json:"admin,omitempty"`
 
 	// ContentKind 按内容类型筛选。使用 teacher_homepage 时读取教师主页投诉。
 	ContentKind *string `form:"content_kind,omitempty" json:"content_kind,omitempty"`
@@ -3727,7 +3786,7 @@ type UpdateFeedbackResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Feedback
+	JSON200 *UpdateFeedbackReceipt
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error
 	// JSON401 the response for an HTTP 401 `application/json` response
@@ -3745,7 +3804,7 @@ type UpdateFeedbackResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r UpdateFeedbackResponse) GetJSON200() *Feedback {
+func (r UpdateFeedbackResponse) GetJSON200() *UpdateFeedbackReceipt {
 	return r.JSON200
 }
 
@@ -5701,7 +5760,7 @@ func ParseUpdateFeedbackResponse(rsp *http.Response) (*UpdateFeedbackResponse, e
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Feedback
+		var dest UpdateFeedbackReceipt
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

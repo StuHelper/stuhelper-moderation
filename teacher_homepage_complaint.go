@@ -142,20 +142,19 @@ func (s *Service) inspectDecisionTarget(ctx context.Context, p Principal, task T
 	return object, err
 }
 
-func (s *Service) applyDecision(ctx context.Context, task Task, actor Principal) error {
-	if task.ContentKind == TeacherHomepageContentKind {
+func (s *Service) applyDecision(ctx context.Context, kind string, actor Principal, decision Decision) error {
+	if kind == TeacherHomepageContentKind {
 		if s.TeacherHomepageContent == nil {
 			return ErrUnavailable
 		}
-		if !teacherHomepageObjectID(task.Decision.ObjectID) || task.Decision.Action != "hide" {
+		if !teacherHomepageObjectID(decision.ObjectID) || decision.Action != "hide" {
 			return ErrInput
 		}
-		decision := *task.Decision
 		decision.ObjectID = strings.TrimPrefix(decision.ObjectID, teacherHomepageObjectPrefix)
 		return s.TeacherHomepageContent.ApplyTeacherHomepageDecision(ctx, actor, decision)
 	}
 	if s.Content == nil {
 		return ErrUnavailable
 	}
-	return s.Content.Apply(ctx, actor, *task.Decision)
+	return s.Content.Apply(ctx, actor, decision)
 }

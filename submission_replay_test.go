@@ -11,16 +11,22 @@ import (
 	m "github.com/StuHelper/stuhelper-moderation"
 )
 
-func TestSubmissionReplaysLegacyNilEvidence(t *testing.T) {
+func TestSubmissionUsesCanonicalEvidenceDigest(t *testing.T) {
 	s, _, _ := fixture(t)
 	ctx := context.Background()
 	p := m.Principal{Subject: "author"}
 	for _, kind := range []string{"report", "delete_request"} {
 		t.Run(kind, func(t *testing.T) {
 			in := m.Submission{ObjectID: "review", Kind: kind, Reason: "reason"}
-			first, err := s.Submit(ctx, p, "legacy", in)
+			first, err := s.Submit(ctx, p, "receipt", in)
 			if err != nil {
 				t.Fatal(err)
+			}
+			normalized := in
+			normalized.Evidence = []string{}
+			got, err := s.Submit(ctx, p, "receipt", normalized)
+			if err != nil || got.ID != first.ID || got.Revision != first.Revision {
+				t.Fatalf("normalized replay did not return the same receipt: %+v, %v", got, err)
 			}
 			raw, err := json.Marshal(in)
 			if err != nil {
@@ -37,13 +43,12 @@ func TestSubmissionReplaysLegacyNilEvidence(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			got, err := s.Submit(ctx, p, "legacy", in)
-			if err != nil || got.ID != first.ID || got.Revision != first.Revision {
-				t.Fatalf("replayed receipt = %+v, %v", got, err)
+			if _, err := s.Submit(ctx, p, "receipt", normalized); !errors.Is(err, m.ErrConflict) {
+				t.Fatalf("obsolete null-evidence digest was accepted: %v", err)
 			}
-			in.Reason = "changed"
-			if _, err = s.Submit(ctx, p, "legacy", in); !errors.Is(err, m.ErrConflict) {
-				t.Fatalf("changed reason: %v", err)
+			got, err = s.Get(ctx, p, first.ID)
+			if err != nil || got.Revision != first.Revision {
+				t.Fatalf("rejected replay changed the original task: %+v, %v", got, err)
 			}
 		})
 	}

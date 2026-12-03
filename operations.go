@@ -49,8 +49,7 @@ type QueueSummary struct {
 	ByCategory    map[string]int     `json:"by_category"`
 }
 
-type QueuePaginationTransaction interface {
-	TaskCursorAnchor(id string) (createdAt, updatedAt time.Time, err error)
+type queueSummaryTransaction interface {
 	QueueSummary(school string) (QueueSummary, error)
 }
 
@@ -69,25 +68,20 @@ func encodeTaskCursor(order string, at time.Time, id string) string {
 	return "t1." + base64.RawURLEncoding.EncodeToString(raw)
 }
 
-func decodeTaskCursor(token, expectedOrder string) (time.Time, string, bool, error) {
-	if token == "" {
-		return time.Time{}, "", false, nil
+func decodeTaskCursor(token, expectedOrder string) (time.Time, string, error) {
+	encoded, ok := strings.CutPrefix(token, "t1.")
+	if !ok {
+		return time.Time{}, "", ErrInput
 	}
-	if !strings.HasPrefix(token, "t1.") {
-		if !keyOK(token) {
-			return time.Time{}, "", false, ErrInput
-		}
-		return time.Time{}, token, false, nil
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(token, "t1."))
+	raw, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
-		return time.Time{}, "", true, ErrInput
+		return time.Time{}, "", ErrInput
 	}
 	var p taskCursorPayload
 	if err = json.Unmarshal(raw, &p); err != nil || p.Order != expectedOrder || !keyOK(p.ID) {
-		return time.Time{}, "", true, ErrInput
+		return time.Time{}, "", ErrInput
 	}
-	return time.UnixMicro(p.Micro).UTC(), p.ID, true, nil
+	return time.UnixMicro(p.Micro).UTC(), p.ID, nil
 }
 
 func (s *Service) FilteredPage(ctx context.Context, p Principal, f TaskFilter) (TaskPage, error) {
@@ -98,7 +92,7 @@ func (s *Service) FilteredPage(ctx context.Context, p Principal, f TaskFilter) (
 	if f.Limit < 1 || f.Limit > 100 || len(f.After) > 256 || len(f.ObjectID) > 128 && !validModerationObjectID(f.ObjectID) || f.From != nil && f.Until != nil && !f.From.Before(*f.Until) {
 		return out, ErrInput
 	}
-	if f.State != "" && !slices.Contains([]string{"waiting", "decided", "applied", "failed"}, f.State) {
+	if f.State != "" && !slices.Contains([]string{"waiting", "decided", "applied", "failed", "cancelled"}, f.State) {
 		return out, ErrInput
 	}
 	if f.Order != "" && !slices.Contains([]string{"oldest", "newest", "updated_desc"}, f.Order) {
@@ -132,37 +126,18 @@ func (s *Service) FilteredPage(ctx context.Context, p Principal, f TaskFilter) (
 			effectiveOrder = "updated_desc"
 		}
 	}
-	cursorAt, cursorID, isComposite, err := decodeTaskCursor(f.After, effectiveOrder)
-	if err != nil {
-		return out, err
+	if f.After != "" {
+		cursorAt, cursorID, err := decodeTaskCursor(f.After, effectiveOrder)
+		if err != nil {
+			return out, err
+		}
+		f.CursorAt = &cursorAt
+		f.CursorID = cursorID
 	}
 	pageLimit := f.Limit
 	f.Order = effectiveOrder
 	f.Limit = pageLimit + 1
-	err = s.tx(ctx, func(t Transaction) error {
-		if f.After != "" {
-			if isComposite {
-				at := cursorAt
-				f.CursorAt = &at
-				f.CursorID = cursorID
-			} else if port, ok := t.(QueuePaginationTransaction); ok {
-				createdAt, updatedAt, anchorErr := port.TaskCursorAnchor(cursorID)
-				if errors.Is(anchorErr, ErrNotFound) {
-					return ErrInput
-				}
-				if anchorErr != nil {
-					return anchorErr
-				}
-				at := createdAt
-				if effectiveOrder == "updated_desc" {
-					at = updatedAt
-				}
-				f.CursorAt = &at
-				f.CursorID = cursorID
-			} else {
-				return ErrUnavailable
-			}
-		}
+	err := s.tx(ctx, func(t Transaction) error {
 		tasks, e := t.FilteredTasks(f)
 		if e != nil {
 			return e
@@ -250,7 +225,7 @@ func (s *Service) QueueSummaryIncludingTeacherHomepage(ctx context.Context, p Pr
 		return out, err
 	}
 	err := s.tx(ctx, func(t Transaction) error {
-		port, ok := t.(QueuePaginationTransaction)
+		port, ok := t.(queueSummaryTransaction)
 		if !ok {
 			return ErrUnavailable
 		}
@@ -396,7 +371,7 @@ func (s *Service) PreviewBatch(ctx context.Context, p Principal, in BatchRequest
 	return out, nil
 }
 func errorCode(err error) string {
-	for _, known := range []error{ErrInput, ErrForbidden, ErrNotFound, ErrConflict} {
+	for _, known := range []error{ErrInput, ErrForbidden, ErrNotFound, ErrConflict, ErrDecisionFailed} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}

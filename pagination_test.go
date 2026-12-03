@@ -96,10 +96,8 @@ func TestTimeOrderedTaskPaginationAndQueueSummary(t *testing.T) {
 		t.Fatalf("newest order mismatch: %+v %v", newestPage, err)
 	}
 
-	// Legacy bare-ID after cursor compatibility.
-	legacyNext, err := s.FilteredList(ctx, admin, m.TaskFilter{School: "school", Admin: true, After: createdOrder[1], Limit: 10})
-	if err != nil || len(legacyNext) != 3 || legacyNext[0].ID != createdOrder[2] {
-		t.Fatalf("legacy bare ID cursor failed: %+v %v", legacyNext, err)
+	if _, err := s.FilteredPage(ctx, admin, m.TaskFilter{School: "school", Admin: true, After: createdOrder[1], Limit: 10}); !errors.Is(err, m.ErrInput) {
+		t.Fatalf("bare ID was accepted as a cursor: %v", err)
 	}
 
 	// Add a pending resource review and decide one report to verify student updated_desc and QueueSummary.
