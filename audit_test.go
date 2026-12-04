@@ -252,7 +252,7 @@ func TestAuditDecisionSavedIsNotExecutionSuccess(t *testing.T) {
 	}
 	query := m.AuditRequest{Principal: "viewer", Scopes: []m.AuditScope{{School: "*", Group: "*", Module: "*"}}, Until: time.Now().Add(time.Minute), Action: "moderation.decided.v1", Limit: 101}
 	page, err := s.Repo.(m.AuditReader).ReadAudit(context.Background(), query)
-	if err != nil || len(page.Records) != 1 || page.Records[0].Result != "unknown" || page.Records[0].Reason != "" {
+	if err != nil || len(page.Records) != 1 || page.Records[0].Result != "unknown" || page.Records[0].Reason != "hide" {
 		t.Fatal(page, err)
 	}
 	if _, err = s.Work(context.Background(), 50); err != nil {

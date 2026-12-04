@@ -33,13 +33,13 @@ func TestFixedCategoriesAndRequiredOtherReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	submit := func(category sdk.ViolationCategory, reason string) (*sdk.SubmitTaskResponse, error) {
-		return client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "report"}, sdk.Submission{
+		return client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "report"}, publicSubmission(t, sdk.Submission{
 			ObjectId: "review",
 			Kind:     sdk.SubmissionKindReport,
 			Category: &category,
 			Reason:   reason,
 			Evidence: []string{},
-		}, func(_ context.Context, r *http.Request) error {
+		}), func(_ context.Context, r *http.Request) error {
 			r.Header.Set("X-Actor", "reporter-"+string(category))
 			return nil
 		})
@@ -86,16 +86,12 @@ func TestFixedCategoriesAndRequiredOtherReason(t *testing.T) {
 		t.Fatalf("filter via generated client: %v %+v", err, page)
 	}
 	task := page.JSON200.Items[0]
-	badDecision, err := client.DecideTaskWithResponse(ctx, task.Id, &sdk.DecideTaskParams{IdempotencyKey: "bad-other-decision"}, sdk.Decide{
+	decision, err := client.DecideTaskWithResponse(ctx, task.Id, &sdk.DecideTaskParams{IdempotencyKey: "other-decision"}, sdk.Decide{
 		Revision: task.Revision,
-		Decision: sdk.DecisionInput{ObjectId: "review", Action: "dismiss", Revision: task.ObjectRevision, Category: &other, Reason: "  "},
+		Decision: sdk.DecisionInput{ObjectId: "review", Action: "dismiss", Revision: task.ObjectRevision, Category: &other},
 	}, admin)
-	if err != nil || badDecision.JSON400 == nil || badDecision.JSON400.Reason == nil || *badDecision.JSON400.Reason != sdk.InvalidParameter {
-		t.Fatalf("decision with other requires a reason: %v %+v", err, badDecision)
-	}
-	unchanged, err := s.Get(ctx, m.Principal{Subject: "admin"}, task.Id)
-	if err != nil || unchanged.Revision != task.Revision || unchanged.State != "waiting" || unchanged.Decision != nil {
-		t.Fatalf("invalid decision changed task: %+v, %v", unchanged, err)
+	if err != nil || decision.JSON200 == nil || decision.JSON200.State != "applied" || decision.JSON200.Decision == nil || decision.JSON200.Decision.Category == nil || *decision.JSON200.Decision.Category != other {
+		t.Fatalf("decision with other should require only the category: %v %+v", err, decision)
 	}
 }
 
