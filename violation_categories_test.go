@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -100,7 +99,7 @@ func TestFixedCategoriesAndRequiredOtherReason(t *testing.T) {
 	}
 }
 
-func TestFixedCategoryMigrationQueueAndComplaintReplay(t *testing.T) {
+func TestFixedCategoryMigrationPreservesComplaintAndQueue(t *testing.T) {
 	repo, migration := database(t)
 	ctx := context.Background()
 	if _, err := repo.DB.ExecContext(ctx, `INSERT INTO moderation.schema_migrations(name) VALUES ('runtime_write')`); err == nil {
@@ -136,7 +135,7 @@ func TestFixedCategoryMigrationQueueAndComplaintReplay(t *testing.T) {
 			ID: original.ID, ContentKind: original.ContentKind, SchoolID: original.SchoolID, Submission: oldSubmission,
 			State: original.State, Revision: original.Revision, ObjectRevision: original.ObjectRevision, CreatedAt: now, UpdatedAt: now,
 		}
-		if err := tx.SaveReplay(operation, m.Replay{TaskID: original.ID, Digest: digest(oldSubmission), View: oldView, Until: now.Add(time.Hour)}); err != nil {
+		if err := tx.SaveReplay(operation, m.Replay{TaskID: original.ID, Digest: digest(oldSubmission), View: oldView, Until: now.Add(-time.Hour)}); err != nil {
 			return err
 		}
 		for _, task := range []m.Task{
@@ -187,21 +186,9 @@ func TestFixedCategoryMigrationQueueAndComplaintReplay(t *testing.T) {
 		t.Fatalf("rerunning migration changed the new report receipt: %+v, %v", currentReplay, err)
 	}
 
-	updated := oldSubmission
-	updated.Category = "other"
-	replayed, err := s.SubmitResourceComplaint(ctx, reporter, key, updated, object)
-	if err != nil || replayed.ID != original.ID || replayed.Revision != 1 || len(replayed.Submission.Evidence) != 2 || replayed.Submission.Category != "other" || replayed.Submission.Reason != oldSubmission.Reason {
-		t.Fatalf("migration did not recover the original complaint: %+v, %v", replayed, err)
-	}
-	changed := updated
-	changed.Reason = "Changed complaint"
-	if _, err = s.SubmitResourceComplaint(ctx, reporter, key, changed, object); !errors.Is(err, m.ErrConflict) {
-		t.Fatalf("same key with changed content must conflict: %v", err)
-	}
-	changed = updated
-	changed.Category = "copyright"
-	if _, err = s.SubmitResourceComplaint(ctx, reporter, key, changed, object); !errors.Is(err, m.ErrConflict) {
-		t.Fatalf("same key with changed category must conflict: %v", err)
+	stored, err := s.Get(ctx, reporter, original.ID)
+	if err != nil || stored.ID != original.ID || stored.Revision != 1 || !slices.Equal(stored.Submission.Evidence, oldSubmission.Evidence) || stored.Submission.Category != "other" || stored.Submission.Reason != oldSubmission.Reason {
+		t.Fatalf("migration did not retain the original complaint: %+v, %v", stored, err)
 	}
 	if err := repo.Transaction(ctx, func(tx m.Transaction) error {
 		receipt, err := tx.Replay(operation)

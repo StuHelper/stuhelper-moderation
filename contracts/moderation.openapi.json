@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper Moderation",
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "servers": [
     {
@@ -120,6 +120,7 @@
           {
             "in": "query",
             "name": "after",
+            "description": "Use the opaque next_cursor from the previous task page with the same order and filters.",
             "schema": {
               "type": "string",
               "maxLength": 256
@@ -411,6 +412,7 @@
           {
             "in": "query",
             "name": "after",
+            "description": "Use the opaque next_cursor from the previous task page with the same order and filters.",
             "schema": {
               "type": "string",
               "maxLength": 256
@@ -1670,7 +1672,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Feedback"
+                  "$ref": "#/components/schemas/UpdateFeedbackReceipt"
                 }
               }
             }
@@ -2385,6 +2387,7 @@
             "type": "string",
             "enum": [
               "publish",
+              "reject",
               "hide",
               "restore",
               "delete",
@@ -2463,8 +2466,10 @@
           },
           "action": {
             "type": "string",
+            "description": "Use publish or reject for a submitted resource version, restore or dismiss for a resource appeal, hide/delete/dismiss for a complaint, and delete/dismiss for a withdrawal request.",
             "enum": [
               "publish",
+              "reject",
               "hide",
               "restore",
               "delete",
@@ -2538,10 +2543,11 @@
           },
           "kind": {
             "type": "string",
-            "description": "Content kind: course, mentor, reply, or resource. Resources default to pending review."
+            "description": "Content kind: course, mentor, reply, or resource."
           },
           "mode": {
             "type": "string",
+            "description": "Resource policies use pending (manual review) and can configure blocked terms.",
             "enum": [
               "published",
               "pending",
@@ -2638,7 +2644,8 @@
             "format": "int64"
           },
           "state": {
-            "type": "string"
+            "type": "string",
+            "description": "waiting, decided (including pending publication), applied, failed, or cancelled (withdrawn resource proposal)."
           },
           "created_at": {
             "type": "string",
@@ -2652,7 +2659,8 @@
             "$ref": "#/components/schemas/Decision"
           },
           "error_code": {
-            "type": "string"
+            "type": "string",
+            "description": "publication_failed indicates that the linked resource publication stopped and can be retried through the moderation task."
           },
           "content_kind": {
             "type": "string",
@@ -2784,6 +2792,7 @@
           },
           "mode": {
             "type": "string",
+            "description": "Resource previews accept pending or use the effective manual review mode.",
             "enum": [
               "published",
               "pending",
@@ -3081,7 +3090,8 @@
           },
           "related_object_id": {
             "type": "string",
-            "maxLength": 128
+            "maxLength": 145,
+            "description": "Object of the related task, resolved by the server."
           },
           "note": {
             "type": "string",
@@ -3130,6 +3140,35 @@
           "replies"
         ]
       },
+      "UpdateFeedbackReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A receipt for the saved mutation. Mailbox detail requires a separate authorized GET.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "new",
+              "processing",
+              "resolved",
+              "spam"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "state"
+        ]
+      },
       "FeedbackUpdate": {
         "type": "object",
         "additionalProperties": false,
@@ -3157,13 +3196,14 @@
             "maxLength": 256,
             "description": "Optional target assignee; pass an empty string to unassign or omit to retain current assignee."
           },
+          "claim": {
+            "type": "boolean",
+            "description": "Set true to assign the current operator to an unassigned ticket. Omit assignee when claiming."
+          },
           "related_task_id": {
             "type": "string",
-            "maxLength": 128
-          },
-          "related_object_id": {
-            "type": "string",
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Attach a moderation task the acting operator can read. Pass an empty string to unlink or omit to retain the link."
           }
         },
         "required": [

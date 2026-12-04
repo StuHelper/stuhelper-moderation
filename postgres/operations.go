@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	m "github.com/StuHelper/stuhelper-moderation"
 	"strings"
@@ -85,29 +84,8 @@ func (t *transaction) FilteredTasks(f m.TaskFilter) ([]m.Task, error) {
 	if f.CursorAt != nil {
 		cursorTime = *f.CursorAt
 	}
-	if f.After != "" && f.CursorAt == nil {
-		created, updated, err := t.TaskCursorAnchor(f.After)
-		if errors.Is(err, m.ErrNotFound) {
-			return []m.Task{}, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		cursorTime = created
-		if f.Order == "updated_desc" || (f.Order == "" && f.Owner != "") {
-			cursorTime = updated
-		}
-		f.CursorAt = &cursorTime
-		f.CursorID = f.After
-	}
 	q, args := buildTaskQuery(f, f.CursorAt != nil, cursorTime)
 	return list[m.Task](t, q, args...)
-}
-
-func (t *transaction) TaskCursorAnchor(id string) (time.Time, time.Time, error) {
-	var createdAt, updatedAt time.Time
-	err := t.tx.QueryRowContext(t.ctx, `SELECT created_at, updated_at FROM moderation.tasks WHERE id=$1`, id).Scan(&createdAt, &updatedAt)
-	return createdAt.UTC(), updatedAt.UTC(), safe(err)
 }
 
 func (t *transaction) QueueSummary(school string) (m.QueueSummary, error) {

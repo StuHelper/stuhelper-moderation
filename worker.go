@@ -22,6 +22,7 @@ func (s *Service) Work(ctx context.Context, limit int) (int, error) {
 			return done, err
 		}
 		var task Task
+		var decision Decision
 		claimed := false
 		err = s.tx(ctx, func(t Transaction) error {
 			if e := t.Lock(candidate.ID); e != nil {
@@ -35,6 +36,21 @@ func (s *Service) Work(ctx context.Context, limit int) (int, error) {
 			if task.State != "decided" || task.NextAttempt.After(s.now()) || task.LeaseUntil.After(s.now()) {
 				return nil
 			}
+			if task.Decision == nil {
+				return ErrUnavailable
+			}
+			decision = *task.Decision
+			decision.RetryGeneration = task.RetryGeneration
+			if task.ContentKind == "resource" && task.Submission.Kind == "appeal" {
+				prior, err := t.Task(task.Submission.PreviousTaskID)
+				if err != nil {
+					return err
+				}
+				if prior.Decision == nil {
+					return ErrUnavailable
+				}
+				decision.PreviousDecisionID = prior.Decision.ID
+			}
 			task.LeaseUntil = s.now().Add(30 * time.Second)
 			task.Attempts++
 			claimed = true
@@ -46,15 +62,14 @@ func (s *Service) Work(ctx context.Context, limit int) (int, error) {
 		if !claimed {
 			continue
 		}
-		if task.Decision == nil {
-			return done, ErrUnavailable
-		}
 		callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		actor := task.DecidedBy
-		if task.RetriedBy != "" {
+		if task.ContentKind == "resource" {
+			decision.RetryActor = task.RetriedBy
+		} else if task.RetriedBy != "" {
 			actor = task.RetriedBy
 		}
-		applyErr := s.applyDecision(callCtx, task, Principal{Subject: actor})
+		applyErr := s.applyDecision(callCtx, task.ContentKind, Principal{Subject: actor}, decision)
 		cancel()
 		// Persist the outcome even if shutdown canceled ctx after Apply executed.
 		persistCtx, persistCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -72,14 +87,27 @@ func (s *Service) Work(ctx context.Context, limit int) (int, error) {
 			if current.Revision != task.Revision || current.Attempts != task.Attempts || current.State != "decided" {
 				return nil
 			}
+			now := s.now()
 			current.LeaseUntil = time.Time{}
-			current.UpdatedAt = s.now()
+			permanentFailure := errors.Is(applyErr, ErrDecisionFailed) || errors.Is(applyErr, ErrConflict) || errors.Is(applyErr, ErrNotFound) || errors.Is(applyErr, ErrForbidden)
+			if errors.Is(applyErr, ErrDecisionPending) || current.AwaitingResult && applyErr != nil && !permanentFailure {
+				current.AwaitingResult = true
+				current.NextAttempt = now.Add(30 * time.Second)
+				if current.ErrorCode != "" {
+					current.ErrorCode = ""
+					current.UpdatedAt = now
+					current.Revision++
+				}
+				return t.SaveTask(current)
+			}
+			current.AwaitingResult = false
+			current.UpdatedAt = now
 			current.Revision++
 			if applyErr == nil {
 				current.State = "applied"
 				current.ErrorCode = ""
 				done++
-			} else if errors.Is(applyErr, ErrConflict) || errors.Is(applyErr, ErrNotFound) || errors.Is(applyErr, ErrForbidden) {
+			} else if permanentFailure {
 				current.State = "failed"
 				current.ErrorCode = errorCode(applyErr)
 			} else {
@@ -91,8 +119,8 @@ func (s *Service) Work(ctx context.Context, limit int) (int, error) {
 				if delay > time.Hour {
 					delay = time.Hour
 				}
-				current.NextAttempt = s.now().Add(delay)
-				if current.DecidedAt == nil || s.now().Sub(*current.DecidedAt) >= 24*time.Hour {
+				current.NextAttempt = now.Add(delay)
+				if current.DecidedAt == nil || now.Sub(*current.DecidedAt) >= 24*time.Hour {
 					current.State = "failed"
 				}
 			}

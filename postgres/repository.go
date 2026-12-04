@@ -128,9 +128,6 @@ func (t *transaction) SaveTask(v m.Task) error {
 	v.UpdatedAt = updatedAt
 	return t.save(`INSERT INTO moderation.tasks(id,owner,school_id,object_id,kind,state,next_attempt,lease_until,created_at,updated_at,content_owner,content_kind,data) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,school_id=excluded.school_id,object_id=excluded.object_id,kind=excluded.kind,state=excluded.state,next_attempt=excluded.next_attempt,lease_until=excluded.lease_until,created_at=excluded.created_at,updated_at=excluded.updated_at,content_owner=excluded.content_owner,content_kind=excluded.content_kind,data=excluded.data`, v, v.ID, v.Owner, v.SchoolID, v.Submission.ObjectID, v.Submission.Kind, v.State, v.NextAttempt, v.LeaseUntil, createdAt, updatedAt, v.ContentOwner, v.ContentKind)
 }
-func (t *transaction) List(owner, school, state, after string, limit int) ([]m.Task, error) {
-	return t.FilteredTasks(m.TaskFilter{Owner: owner, School: school, State: state, After: after, Limit: limit, Admin: owner == ""})
-}
 func (t *transaction) Ready(now time.Time, limit int) ([]m.Task, error) {
 	return list[m.Task](t, `SELECT data FROM moderation.tasks WHERE state='decided' AND next_attempt<=$1 AND lease_until<=$1 ORDER BY next_attempt,id LIMIT $2`, now, limit)
 }

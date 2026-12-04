@@ -36,13 +36,13 @@ func TestTasksAndFeedbackUseTimeOrderedPaginationWithoutMissingNewArrivals(t *te
 	}
 
 	// 1. Admin queue must return FIFO (oldest first: createdIDs[0..5]) across pages, and a new arrival during pagination is visited on the tail page.
-	page1, err := s.FilteredList(ctx, admin, m.TaskFilter{School: "school", State: "waiting", Admin: true, Limit: 3})
-	if err != nil || len(page1) != 3 {
+	page1, err := s.FilteredPage(ctx, admin, m.TaskFilter{School: "school", State: "waiting", Admin: true, Limit: 3})
+	if err != nil || len(page1.Items) != 3 || page1.NextCursor == "" {
 		t.Fatalf("admin page1: %+v %v", page1, err)
 	}
 	for i := 0; i < 3; i++ {
-		if page1[i].ID != createdIDs[i] {
-			t.Fatalf("admin queue out of FIFO order at %d: got %s, want %s", i, page1[i].ID, createdIDs[i])
+		if page1.Items[i].ID != createdIDs[i] {
+			t.Fatalf("admin queue out of FIFO order at %d: got %s, want %s", i, page1.Items[i].ID, createdIDs[i])
 		}
 	}
 	// New report arrives while admin is viewing page 1 (even if its SHA-256 ID is smaller than page1[2].ID!).
@@ -53,35 +53,35 @@ func TestTasksAndFeedbackUseTimeOrderedPaginationWithoutMissingNewArrivals(t *te
 	}
 	createdIDs = append(createdIDs, lateTask.ID)
 
-	page2, err := s.FilteredList(ctx, admin, m.TaskFilter{School: "school", State: "waiting", Admin: true, After: page1[2].ID, Limit: 10})
-	if err != nil || len(page2) != 4 {
-		t.Fatalf("admin page2 missed items: got %d (%+v), err=%v", len(page2), page2, err)
+	page2, err := s.FilteredPage(ctx, admin, m.TaskFilter{School: "school", State: "waiting", Admin: true, After: page1.NextCursor, Limit: 10})
+	if err != nil || len(page2.Items) != 4 {
+		t.Fatalf("admin page2 missed items: got %d (%+v), err=%v", len(page2.Items), page2, err)
 	}
 	for i := 0; i < 4; i++ {
-		if page2[i].ID != createdIDs[3+i] {
-			t.Fatalf("admin page2 out of FIFO order at %d: got %s, want %s", i, page2[i].ID, createdIDs[3+i])
+		if page2.Items[i].ID != createdIDs[3+i] {
+			t.Fatalf("admin page2 out of FIFO order at %d: got %s, want %s", i, page2.Items[i].ID, createdIDs[3+i])
 		}
 	}
 
 	// 2. Content author ("author") personal list returns newest first (createdIDs[6] down to createdIDs[0]) across pages.
-	authorPage1, err := s.FilteredList(ctx, m.Principal{Subject: "author"}, m.TaskFilter{Limit: 4})
-	if err != nil || len(authorPage1) != 4 {
+	authorPage1, err := s.FilteredPage(ctx, m.Principal{Subject: "author"}, m.TaskFilter{Limit: 4})
+	if err != nil || len(authorPage1.Items) != 4 || authorPage1.NextCursor == "" {
 		t.Fatalf("author page1: %+v %v", authorPage1, err)
 	}
 	for i := 0; i < 4; i++ {
 		want := createdIDs[len(createdIDs)-1-i]
-		if authorPage1[i].ID != want {
-			t.Fatalf("student personal list out of newest-first order at %d: got %s, want %s", i, authorPage1[i].ID, want)
+		if authorPage1.Items[i].ID != want {
+			t.Fatalf("student personal list out of newest-first order at %d: got %s, want %s", i, authorPage1.Items[i].ID, want)
 		}
 	}
-	authorPage2, err := s.FilteredList(ctx, m.Principal{Subject: "author"}, m.TaskFilter{After: authorPage1[3].ID, Limit: 10})
-	if err != nil || len(authorPage2) != 3 {
+	authorPage2, err := s.FilteredPage(ctx, m.Principal{Subject: "author"}, m.TaskFilter{After: authorPage1.NextCursor, Limit: 10})
+	if err != nil || len(authorPage2.Items) != 3 {
 		t.Fatalf("author page2: %+v %v", authorPage2, err)
 	}
 	for i := 0; i < 3; i++ {
 		want := createdIDs[2-i]
-		if authorPage2[i].ID != want {
-			t.Fatalf("student personal page2 out of newest-first order at %d: got %s, want %s", i, authorPage2[i].ID, want)
+		if authorPage2.Items[i].ID != want {
+			t.Fatalf("student personal page2 out of newest-first order at %d: got %s, want %s", i, authorPage2.Items[i].ID, want)
 		}
 	}
 

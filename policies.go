@@ -23,6 +23,13 @@ type PolicyPreview struct {
 	Source        string   `json:"source"`
 }
 
+func validPolicyMode(kind, mode string) bool {
+	if kind == "resource" {
+		return mode == "pending"
+	}
+	return slices.Contains([]string{"published", "pending", "review"}, mode)
+}
+
 func normalizeBlockedTerms(terms []string) ([]string, error) {
 	if len(terms) > 100 {
 		return nil, ErrInput
@@ -108,7 +115,7 @@ func (s *Service) PreviewPolicy(ctx context.Context, p Principal, in PolicyPrevi
 	if !keyOK(in.SchoolID) || !slices.Contains([]string{"course", "mentor", "reply", "resource"}, in.Kind) || !textOK(in.Title, 500) || !textOK(in.Body, 16000) {
 		return out, ErrInput
 	}
-	if in.Mode != nil && !slices.Contains([]string{"published", "pending", "review"}, *in.Mode) {
+	if in.Mode != nil && !validPolicyMode(in.Kind, *in.Mode) {
 		return out, ErrInput
 	}
 	var candidateTerms []string
@@ -142,7 +149,7 @@ func (s *Service) PreviewPolicy(ctx context.Context, p Principal, in PolicyPrevi
 		terms = candidateTerms
 		source = "candidate"
 	}
-	if !slices.Contains([]string{"published", "pending", "review"}, mode) {
+	if !validPolicyMode(in.Kind, mode) {
 		return out, ErrUnavailable
 	}
 	matched := matchedBlockedTerms(terms, in.Title, in.Body)

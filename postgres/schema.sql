@@ -65,6 +65,9 @@ CREATE INDEX IF NOT EXISTS moderation_owner_updated_desc ON moderation.tasks(own
 CREATE INDEX IF NOT EXISTS moderation_content_owner_updated_desc ON moderation.tasks(content_owner,updated_at DESC,id COLLATE "C" DESC) WHERE content_owner<>'';
 CREATE INDEX IF NOT EXISTS moderation_object_history ON moderation.tasks(school_id,object_id,created_at DESC,id COLLATE "C" DESC);
 CREATE TABLE IF NOT EXISTS moderation.policies(school_id text NOT NULL,kind text NOT NULL,data jsonb NOT NULL,PRIMARY KEY(school_id,kind));
+-- Resources always use manual review. Keep their blocked terms and invalidate drafts with a superseded mode.
+UPDATE moderation.policies SET data=data || jsonb_build_object('mode','pending','revision',(data->>'revision')::bigint+1)
+ WHERE kind='resource' AND data->>'mode' <> 'pending';
 CREATE TABLE IF NOT EXISTS moderation.replays(key text PRIMARY KEY,until timestamptz,data jsonb NOT NULL);
 ALTER TABLE moderation.replays ADD COLUMN IF NOT EXISTS until timestamptz;
 UPDATE moderation.replays SET until=(data->>'Until')::timestamptz WHERE until IS NULL AND (data ? 'Until');
@@ -183,6 +186,10 @@ CREATE INDEX IF NOT EXISTS feedback_ready_state_order ON moderation.feedback(sta
 CREATE TABLE IF NOT EXISTS moderation.feedback_receipts (
  key text PRIMARY KEY, hash text NOT NULL, target text NOT NULL REFERENCES moderation.feedback(id) ON DELETE CASCADE, data jsonb NOT NULL, created_at timestamptz NOT NULL
 );
+-- Keep the replay keys and remove the duplicated mailbox details from update receipts.
+UPDATE moderation.feedback_receipts
+ SET data=jsonb_build_object('id',data->'id','revision',data->'revision','state',data->'state')
+ WHERE data ? 'revision' AND data ? 'sender';
 CREATE INDEX IF NOT EXISTS feedback_receipt_expiry ON moderation.feedback_receipts(created_at);
 CREATE TABLE IF NOT EXISTS moderation.feedback_cursors (
  mailbox text PRIMARY KEY, validity bigint NOT NULL, uid bigint NOT NULL
