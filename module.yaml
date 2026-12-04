@@ -30,6 +30,7 @@ scenario_tests:
     - integration_test.go#TestPendingReportMergesEvidenceAndAuthorRequestsAreScoped
     - submission_safety_test.go#TestAuthorRequestSupplementCannotOverwriteConcurrentDecision
   CM-02:
+    - admin_decision_test.go#TestAdminDecisionsNeedNoManualReason
     - integration_test.go#TestAppendTaskTracksOneItemAndBindsItsDecision
     - integration_test.go#TestDecisionDeliveryRecoversUnknownResultAndRejectsStaleRevision
     - dependency_worker_test.go#TestMissingDependenciesReturnUnavailableWithoutPanic

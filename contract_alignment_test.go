@@ -85,7 +85,7 @@ func TestOpenAPIAndHTTPHandlerAlignment(t *testing.T) {
 		}
 	}
 
-	// 4. BatchPreview must work without Decision.id or preview_token, and batchToken must ignore placeholder Decision.id differences.
+	// 4. Preview and execution send decisions without caller-supplied IDs or reasons.
 	revTask, err := s.Submit(ctx, m.Principal{Subject: "admin"}, "rev-b", m.Submission{ObjectID: "review", Kind: "review", Reason: "Batch", Evidence: []string{}})
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +94,7 @@ func TestOpenAPIAndHTTPHandlerAlignment(t *testing.T) {
 		"items": []map[string]any{{
 			"id":       revTask.ID,
 			"revision": revTask.Revision,
-			"decision": map[string]any{"id": "client-placeholder", "object_id": "review", "revision": 1, "action": "hide", "reason": "Hide"},
+			"decision": map[string]any{"object_id": "review", "revision": 1, "action": "hide"},
 		}},
 	}
 	reqPreview := httptest.NewRequest("POST", "/api/v1/moderation/tasks/batch-preview", bytes.NewReader(mustJSON(t, previewBody)))
@@ -112,7 +112,7 @@ func TestOpenAPIAndHTTPHandlerAlignment(t *testing.T) {
 		"items": []map[string]any{{
 			"id":       revTask.ID,
 			"revision": revTask.Revision,
-			"decision": map[string]any{"object_id": "review", "revision": 1, "action": "hide", "reason": "Hide"},
+			"decision": map[string]any{"object_id": "review", "revision": 1, "action": "hide"},
 		}},
 	}
 	reqBatch := httptest.NewRequest("POST", "/api/v1/moderation/tasks/batch", bytes.NewReader(mustJSON(t, decideBatchBody)))
@@ -121,7 +121,7 @@ func TestOpenAPIAndHTTPHandlerAlignment(t *testing.T) {
 	resBatch := httptest.NewRecorder()
 	h.ServeHTTP(resBatch, reqBatch)
 	if resBatch.Code != 200 {
-		t.Fatalf("batch decide rejected token when placeholder Decision.id omitted: %d %s", resBatch.Code, resBatch.Body.String())
+		t.Fatalf("reason-free batch execution failed: %d %s", resBatch.Code, resBatch.Body.String())
 	}
 
 	// 5. Feedback List accepts up to 256-char after cursor matching OpenAPI maxLength: 256.
@@ -134,7 +134,7 @@ func TestOpenAPIAndHTTPHandlerAlignment(t *testing.T) {
 		t.Fatalf("feedback.List accepted >256-char cursor: %v", err)
 	}
 
-	// 6. OpenAPI contract checks: feedback security & Error schemas, optional Idempotency-Key on previewBatch, DecisionInput without required id.
+	// 6. OpenAPI contract checks: feedback security and separate preview and decision schemas.
 	specBytes, err := os.ReadFile("contracts/moderation.openapi.json")
 	if err != nil {
 		t.Fatal(err)
@@ -153,16 +153,13 @@ func TestOpenAPIAndHTTPHandlerAlignment(t *testing.T) {
 		t.Fatal("OpenAPI missing split DecisionInput / BatchPreviewRequest request schemas")
 	}
 
-	// 7. Generated Go SDK uses int64 revisions and optional request-side DecisionInput.Id / BatchPreviewRequest.PreviewToken / PreviewBatchParams.IdempotencyKey.
+	// 7. The Go SDK preserves int64 revisions and optional batch preview metadata.
 	var sdkView sdk.TaskView
 	var rev64 int64 = sdkView.Revision
 	var objRev64 int64 = sdkView.ObjectRevision
 	_ = rev64
 	_ = objRev64
-	sdkDecInput := sdk.DecisionInput{ObjectId: "review", Revision: int64(1), Action: sdk.DecisionInputActionHide, Reason: "Hide"}
-	if sdkDecInput.Id != nil {
-		t.Fatal("expected optional nil Id on sdk.DecisionInput")
-	}
+	sdkDecInput := sdk.DecisionInput{ObjectId: "review", Revision: int64(1), Action: sdk.DecisionInputActionHide}
 	sdkPreviewReq := sdk.BatchPreviewRequest{Items: []sdk.BatchItem{{Id: "t1", Revision: int64(1), Decision: sdkDecInput}}}
 	if sdkPreviewReq.PreviewToken != nil {
 		t.Fatal("expected optional nil PreviewToken on sdk.BatchPreviewRequest")

@@ -434,13 +434,27 @@ func (e PolicyViewSource) Valid() bool {
 	}
 }
 
+// Defines values for ReviewSubmissionKind.
+const (
+	ReviewSubmissionKindReview ReviewSubmissionKind = "review"
+)
+
+// Valid indicates whether the value is a known member of the ReviewSubmissionKind enum.
+func (e ReviewSubmissionKind) Valid() bool {
+	switch e {
+	case ReviewSubmissionKindReview:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SubmissionKind.
 const (
 	SubmissionKindAppeal        SubmissionKind = "appeal"
 	SubmissionKindDeleteRequest SubmissionKind = "delete_request"
 	SubmissionKindEditRequest   SubmissionKind = "edit_request"
 	SubmissionKindReport        SubmissionKind = "report"
-	SubmissionKindReview        SubmissionKind = "review"
 )
 
 // Valid indicates whether the value is a known member of the SubmissionKind enum.
@@ -453,8 +467,6 @@ func (e SubmissionKind) Valid() bool {
 	case SubmissionKindEditRequest:
 		return true
 	case SubmissionKindReport:
-		return true
-	case SubmissionKindReview:
 		return true
 	default:
 		return false
@@ -664,6 +676,7 @@ func (e ListTaskPageParamsOrder) Valid() bool {
 
 // BatchItem defines model for BatchItem.
 type BatchItem struct {
+	// Decision 服务端根据当前管理员权限核对目标、动作和修订，自动记录操作者、时间、动作、对象及所选违规分类。
 	Decision DecisionInput `json:"decision"`
 	Id       string        `json:"id"`
 	Revision int64         `json:"revision"`
@@ -696,6 +709,7 @@ type BatchRequest struct {
 
 // Decide defines model for Decide.
 type Decide struct {
+	// Decision 服务端根据当前管理员权限核对目标、动作和修订，自动记录操作者、时间、动作、对象及所选违规分类。
 	Decision DecisionInput `json:"decision"`
 	Revision int64         `json:"revision"`
 }
@@ -736,15 +750,17 @@ type Decision struct {
 	// - `duplicate`：重复内容，与已有内容重复。
 	// - `low_quality`：内容质量低，含无意义、灌水、无法打开或残缺的内容。
 	// - `author_update`：作者要求更新，作者本人要求更正或撤回。
-	// - `other`：其他，以上未覆盖的情况，必须在 reason 中填写说明。
+	// - `other`：其他，以上未覆盖的情况。用户提交举报、投诉或申诉时填写具体情况。
 	Category         *ViolationCategory `json:"category,omitempty"`
 	EvidenceRevision *string            `json:"evidence_revision,omitempty"`
 	Id               string             `json:"id"`
 	ObjectId         string             `json:"object_id"`
-	Reason           string             `json:"reason"`
-	Revision         int64              `json:"revision"`
-	Signed           *bool              `json:"signed,omitempty"`
-	Subject          *string            `json:"subject,omitempty"`
+
+	// Reason 历史人工说明或服务端生成的处置代码。
+	Reason   string  `json:"reason"`
+	Revision int64   `json:"revision"`
+	Signed   *bool   `json:"signed,omitempty"`
+	Subject  *string `json:"subject,omitempty"`
 
 	// TeacherIds 归属更正的显式教师选择。reassign 请求必须提供，空数组表示不指定教师。
 	TeacherIds *[]string `json:"teacher_ids,omitempty"`
@@ -753,7 +769,7 @@ type Decision struct {
 // DecisionAction defines model for Decision.Action.
 type DecisionAction string
 
-// DecisionInput defines model for DecisionInput.
+// DecisionInput 服务端根据当前管理员权限核对目标、动作和修订，自动记录操作者、时间、动作、对象及所选违规分类。
 type DecisionInput struct {
 	// Action Use publish or reject for a submitted resource version, restore or dismiss for a resource appeal, hide/delete/dismiss for a complaint, and delete/dismiss for a withdrawal request.
 	Action DecisionInputAction `json:"action"`
@@ -790,17 +806,13 @@ type DecisionInput struct {
 	// - `duplicate`：重复内容，与已有内容重复。
 	// - `low_quality`：内容质量低，含无意义、灌水、无法打开或残缺的内容。
 	// - `author_update`：作者要求更新，作者本人要求更正或撤回。
-	// - `other`：其他，以上未覆盖的情况，必须在 reason 中填写说明。
+	// - `other`：其他，以上未覆盖的情况。用户提交举报、投诉或申诉时填写具体情况。
 	Category         *ViolationCategory `json:"category,omitempty"`
 	EvidenceRevision *string            `json:"evidence_revision,omitempty"`
-	Id               *string            `json:"id,omitempty"`
 	ObjectId         string             `json:"object_id"`
-
-	// Reason 具体说明。必填，不可仅为空白，最多 2000 个 Unicode 字符。选择 other 时在此字段说明具体情况。
-	Reason   string  `json:"reason"`
-	Revision int64   `json:"revision"`
-	Signed   *bool   `json:"signed,omitempty"`
-	Subject  *string `json:"subject,omitempty"`
+	Revision         int64              `json:"revision"`
+	Signed           *bool              `json:"signed,omitempty"`
+	Subject          *string            `json:"subject,omitempty"`
 
 	// TeacherIds 归属更正的显式教师选择。reassign 请求必须提供，空数组表示不指定教师。
 	TeacherIds *[]string `json:"teacher_ids,omitempty"`
@@ -1010,12 +1022,49 @@ type QueueSummary struct {
 	Waiting       int                `json:"waiting"`
 }
 
+// ReviewSubmission 具有目标学校管理权限的审核员直接发起内容审核。服务端记录发起人、对象和时间。
+type ReviewSubmission struct {
+	// Category 固定的违规与处置分类代码。
+	//
+	// - `illegal_content`：违法违规，含危害国家安全、煽动颠覆、恐怖主义、极端主义等违法信息。
+	// - `pornography`：色情低俗，含色情、性暗示及低俗内容。
+	// - `gambling_drugs`：赌博毒品违禁品，含赌博、毒品、管制物品及违禁品交易。
+	// - `fraud`：诈骗钓鱼，含诈骗、钓鱼链接、虚假兼职或套取账号及钱财。
+	// - `violence_threat`：暴力威胁，含宣扬暴力、威胁人身安全及自残自杀引导。
+	// - `minors_harm`：危害未成年人，含不利于未成年人身心健康的内容。
+	// - `personal_attack`：辱骂攻击，含辱骂、人身攻击及挑衅。
+	// - `harassment_discrimination`：骚扰歧视，含骚扰及地域、性别、民族、宗教等歧视。
+	// - `defamation_rumor`：诽谤谣言，含虚构事实、诽谤他人和传播谣言。
+	// - `privacy_leak`：泄露隐私，含泄露他人姓名、联系方式、证件或住址等个人信息。
+	// - `impersonation`：冒充他人，含冒充他人、教师、学校或机构。
+	// - `copyright`：侵犯著作权，含未经许可的教材扫描、课件或论文。
+	// - `other_ip`：侵犯其他权益，含商标、肖像、名誉等其他合法权益。
+	// - `academic_integrity`：学术不端，含代写、代考、作弊工具及抄袭。
+	// - `leaked_exam`：泄露试题，含未公开的试题、答案及考试安排。
+	// - `fake_review`：不实评价，含非亲身经历、刷评、恶意差评或利益相关评价。
+	// - `wrong_teacher`：教师或课程对应错误，含评价或资料关联到错误的教师、课程。
+	// - `wrong_info`：信息错误，含标题、分类、标签、学期等描述与内容不符。
+	// - `spam`：广告垃圾，含广告、引流、无关推广及刷屏。
+	// - `malware`：恶意文件或链接，含病毒、木马、恶意脚本及危险链接。
+	// - `duplicate`：重复内容，与已有内容重复。
+	// - `low_quality`：内容质量低，含无意义、灌水、无法打开或残缺的内容。
+	// - `author_update`：作者要求更新，作者本人要求更正或撤回。
+	// - `other`：其他，以上未覆盖的情况。用户提交举报、投诉或申诉时填写具体情况。
+	Category *ViolationCategory   `json:"category,omitempty"`
+	Evidence *[]string            `json:"evidence,omitempty"`
+	Kind     ReviewSubmissionKind `json:"kind"`
+	ObjectId string               `json:"object_id"`
+}
+
+// ReviewSubmissionKind defines model for ReviewSubmission.Kind.
+type ReviewSubmissionKind string
+
 // Saved defines model for Saved.
 type Saved struct {
 	Ok bool `json:"ok"`
 }
 
-// Submission Reports and author requests require an authenticated user; review tasks may only be opened by a moderator in the object school. Appeals require the content owner and a previous applied task; the service verifies the relationship and current eligibility.
+// Submission 登录用户提交的举报、编辑申请、删除申请或复核。复核由内容作者提交，须关联已执行且仍符合复核条件的原任务。
 type Submission struct {
 	// Category 固定的违规与处置分类代码。
 	//
@@ -1042,7 +1091,7 @@ type Submission struct {
 	// - `duplicate`：重复内容，与已有内容重复。
 	// - `low_quality`：内容质量低，含无意义、灌水、无法打开或残缺的内容。
 	// - `author_update`：作者要求更新，作者本人要求更正或撤回。
-	// - `other`：其他，以上未覆盖的情况，必须在 reason 中填写说明。
+	// - `other`：其他，以上未覆盖的情况。用户提交举报、投诉或申诉时填写具体情况。
 	Category *ViolationCategory `json:"category,omitempty"`
 	Evidence []string           `json:"evidence"`
 	Kind     SubmissionKind     `json:"kind"`
@@ -1095,7 +1144,7 @@ type TaskSubmission struct {
 	// - `duplicate`：重复内容，与已有内容重复。
 	// - `low_quality`：内容质量低，含无意义、灌水、无法打开或残缺的内容。
 	// - `author_update`：作者要求更新，作者本人要求更正或撤回。
-	// - `other`：其他，以上未覆盖的情况，必须在 reason 中填写说明。
+	// - `other`：其他，以上未覆盖的情况。用户提交举报、投诉或申诉时填写具体情况。
 	Category       *ViolationCategory `json:"category,omitempty"`
 	Evidence       []string           `json:"evidence"`
 	Kind           TaskSubmissionKind `json:"kind"`
@@ -1107,6 +1156,11 @@ type TaskSubmission struct {
 
 // TaskSubmissionKind defines model for TaskSubmission.Kind.
 type TaskSubmissionKind string
+
+// TaskSubmissionInput defines model for TaskSubmissionInput.
+type TaskSubmissionInput struct {
+	union json.RawMessage
+}
 
 // TaskView defines model for TaskView.
 type TaskView struct {
@@ -1161,7 +1215,7 @@ type TeacherHomepageComplaint struct {
 	// - `duplicate`：重复内容，与已有内容重复。
 	// - `low_quality`：内容质量低，含无意义、灌水、无法打开或残缺的内容。
 	// - `author_update`：作者要求更新，作者本人要求更正或撤回。
-	// - `other`：其他，以上未覆盖的情况，必须在 reason 中填写说明。
+	// - `other`：其他，以上未覆盖的情况。用户提交举报、投诉或申诉时填写具体情况。
 	Category ViolationCategory `json:"category"`
 
 	// Evidence 相关证据及说明，最多五项。随本人回执及同校审核队列保存。
@@ -1219,7 +1273,7 @@ type UpdateFeedbackReceiptState string
 // - `duplicate`：重复内容，与已有内容重复。
 // - `low_quality`：内容质量低，含无意义、灌水、无法打开或残缺的内容。
 // - `author_update`：作者要求更新，作者本人要求更正或撤回。
-// - `other`：其他，以上未覆盖的情况，必须在 reason 中填写说明。
+// - `other`：其他，以上未覆盖的情况。用户提交举报、投诉或申诉时填写具体情况。
 type ViolationCategory string
 
 // ListFeedbackParams defines parameters for ListFeedback.
@@ -1373,7 +1427,7 @@ type SetPolicyJSONRequestBody = Policy
 type PreviewPolicyJSONRequestBody = PolicyPreviewInput
 
 // SubmitTaskJSONRequestBody defines body for SubmitTask for application/json ContentType.
-type SubmitTaskJSONRequestBody = Submission
+type SubmitTaskJSONRequestBody = TaskSubmissionInput
 
 // DecideBatchJSONRequestBody defines body for DecideBatch for application/json ContentType.
 type DecideBatchJSONRequestBody = BatchRequest
@@ -1389,6 +1443,68 @@ type RetryTaskJSONRequestBody RetryTaskJSONBody
 
 // SubmitTeacherHomepageComplaintJSONRequestBody defines body for SubmitTeacherHomepageComplaint for application/json ContentType.
 type SubmitTeacherHomepageComplaintJSONRequestBody = TeacherHomepageComplaint
+
+// AsSubmission returns the union data inside the TaskSubmissionInput as a Submission
+func (t TaskSubmissionInput) AsSubmission() (Submission, error) {
+	var body Submission
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromSubmission overwrites any union data inside the TaskSubmissionInput as the provided Submission
+func (t *TaskSubmissionInput) FromSubmission(v Submission) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeSubmission performs a merge with any union data inside the TaskSubmissionInput, using the provided Submission
+func (t *TaskSubmissionInput) MergeSubmission(v Submission) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsReviewSubmission returns the union data inside the TaskSubmissionInput as a ReviewSubmission
+func (t TaskSubmissionInput) AsReviewSubmission() (ReviewSubmission, error) {
+	var body ReviewSubmission
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromReviewSubmission overwrites any union data inside the TaskSubmissionInput as the provided ReviewSubmission
+func (t *TaskSubmissionInput) FromReviewSubmission(v ReviewSubmission) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeReviewSubmission performs a merge with any union data inside the TaskSubmissionInput, using the provided ReviewSubmission
+func (t *TaskSubmissionInput) MergeReviewSubmission(v ReviewSubmission) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t TaskSubmissionInput) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *TaskSubmissionInput) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error

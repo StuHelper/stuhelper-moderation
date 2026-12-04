@@ -6,6 +6,7 @@ import (
 	"errors"
 	m "github.com/StuHelper/stuhelper-moderation"
 	f "github.com/StuHelper/stuhelper-moderation/feedback"
+	"github.com/StuHelper/stuhelper-moderation/sdk"
 	"io"
 	"net/http"
 	"net/url"
@@ -101,7 +102,10 @@ func respond(w http.ResponseWriter, v any, e error) {
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
 	r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
-	d := json.NewDecoder(r.Body)
+	return decodeJSON(r.Body, v)
+}
+func decodeJSON(src io.Reader, v any) error {
+	d := json.NewDecoder(src)
 	d.DisallowUnknownFields()
 	if d.Decode(v) != nil {
 		return m.ErrInput
@@ -231,13 +235,14 @@ func (h Handler) submit(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in m.Submission
-	if e := decode(w, r, &in); e != nil {
+	var raw json.RawMessage
+	if e := decode(w, r, &raw); e != nil {
 		respond(w, nil, e)
 		return
 	}
-	if in.Evidence == nil {
-		respond(w, nil, m.ErrInput)
+	in, e := submissionInput(raw)
+	if e != nil {
+		respond(w, nil, e)
 		return
 	}
 	v, e := h.Service.Submit(r.Context(), p, r.Header.Get("Idempotency-Key"), in)
@@ -248,12 +253,15 @@ func (h Handler) decide(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in m.Decide
+	var in sdk.Decide
 	if e := decode(w, r, &in); e != nil {
 		respond(w, nil, e)
 		return
 	}
-	v, e := h.Service.Decide(r.Context(), p, r.PathValue("id"), r.Header.Get("Idempotency-Key"), in)
+	v, e := h.Service.Decide(r.Context(), p, r.PathValue("id"), r.Header.Get("Idempotency-Key"), m.Decide{
+		Revision: in.Revision,
+		Decision: decisionInput(in.Decision),
+	})
 	respond(w, v, e)
 }
 func (h Handler) retry(w http.ResponseWriter, r *http.Request) {

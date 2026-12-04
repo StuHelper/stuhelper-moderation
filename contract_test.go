@@ -17,13 +17,22 @@ import (
 	"time"
 )
 
+func publicSubmission(t *testing.T, in sdk.Submission) sdk.TaskSubmissionInput {
+	t.Helper()
+	var body sdk.TaskSubmissionInput
+	if err := body.FromSubmission(in); err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
 func TestGeneratedAppealSubmissionPreservesRequestFields(t *testing.T) {
 	input := []byte(`{"object_id":"review","kind":"appeal","reason":"Please reconsider","evidence":[],"previous_task_id":"previous-task"}`)
 	var generated sdk.Submission
 	if err := json.Unmarshal(input, &generated); err != nil {
 		t.Fatal(err)
 	}
-	encoded, err := json.Marshal(generated)
+	encoded, err := json.Marshal(publicSubmission(t, generated))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,25 +370,25 @@ func TestGeneratedSDKAllRoutesAndOpenAPISchemaConformance(t *testing.T) {
 
 	// SubmitTask (200, 400, 404, 409) & GetTask (200, 404) & ListTasks (200)
 	category := sdk.ViolationCategorySpam
-	sub200, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "sub-1"}, sdk.Submission{
+	sub200, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "sub-1"}, publicSubmission(t, sdk.Submission{
 		ObjectId: "review",
 		Kind:     sdk.SubmissionKindReport,
 		Reason:   "Contract report",
 		Evidence: []string{"item-1"},
 		Category: &category,
-	}, asActor("reporter"))
+	}), asActor("reporter"))
 	if err != nil || sub200.StatusCode() != 200 || sub200.JSON200 == nil {
 		t.Fatalf("submitTask 200 failed: %v %+v", err, sub200)
 	}
 	validateJSONBytes(t, doc, "TaskView", sub200.Body)
 	taskID := sub200.JSON200.Id
 
-	sub400, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: ""}, sdk.Submission{
+	sub400, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: ""}, publicSubmission(t, sdk.Submission{
 		ObjectId: "review",
 		Kind:     sdk.SubmissionKindReport,
 		Reason:   "Missing key",
 		Evidence: []string{},
-	}, asActor("reporter"))
+	}), asActor("reporter"))
 	if err != nil || sub400.StatusCode() != 400 {
 		t.Fatalf("expected 400 on empty Idempotency-Key, got %v %+v", err, sub400)
 	}
@@ -417,7 +426,7 @@ func TestGeneratedSDKAllRoutesAndOpenAPISchemaConformance(t *testing.T) {
 		Items: []sdk.BatchItem{{
 			Id:       taskID,
 			Revision: 1,
-			Decision: sdk.DecisionInput{ObjectId: "review", Revision: 1, Action: sdk.DecisionInputAction("hide"), Reason: "Batch hide"},
+			Decision: sdk.DecisionInput{ObjectId: "review", Revision: 1, Action: sdk.DecisionInputAction("hide")},
 		}},
 	}
 	prev200, err := client.PreviewBatchWithResponse(ctx, &sdk.PreviewBatchParams{}, sdk.BatchPreviewRequest{Items: batchReq.Items}, asActor("admin"))
@@ -465,12 +474,11 @@ func TestGeneratedSDKAllRoutesAndOpenAPISchemaConformance(t *testing.T) {
 	if _, err = s.Work(ctx, 10); err != nil {
 		t.Fatal(err)
 	}
-	reviewTask, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "rev-task"}, sdk.Submission{
-		ObjectId: "review",
-		Kind:     sdk.SubmissionKindReview,
-		Reason:   "Routine review",
-		Evidence: []string{},
-	}, asActor("admin"))
+	var reviewInput sdk.TaskSubmissionInput
+	if err = reviewInput.FromReviewSubmission(sdk.ReviewSubmission{ObjectId: "review", Kind: sdk.ReviewSubmissionKindReview}); err != nil {
+		t.Fatal(err)
+	}
+	reviewTask, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "rev-task"}, reviewInput, asActor("admin"))
 	if err != nil || reviewTask.StatusCode() != 200 || reviewTask.JSON200 == nil {
 		t.Fatalf("submit review failed: %v %+v", err, reviewTask)
 	}
@@ -479,7 +487,7 @@ func TestGeneratedSDKAllRoutesAndOpenAPISchemaConformance(t *testing.T) {
 	c.mu.Unlock()
 	dec403, err := client.DecideTaskWithResponse(ctx, reviewTask.JSON200.Id, &sdk.DecideTaskParams{IdempotencyKey: "dec-403"}, sdk.Decide{
 		Revision: 1,
-		Decision: sdk.DecisionInput{ObjectId: "review", Revision: curRev, Action: sdk.DecisionInputAction("dismiss"), Reason: "Denied"},
+		Decision: sdk.DecisionInput{ObjectId: "review", Revision: curRev, Action: sdk.DecisionInputAction("dismiss")},
 	}, asActor("reporter"))
 	if err != nil || dec403.StatusCode() != 403 {
 		t.Fatalf("expected 403 on decideTask, got %v %+v", err, dec403)
@@ -488,7 +496,7 @@ func TestGeneratedSDKAllRoutesAndOpenAPISchemaConformance(t *testing.T) {
 
 	dec200, err := client.DecideTaskWithResponse(ctx, reviewTask.JSON200.Id, &sdk.DecideTaskParams{IdempotencyKey: "dec-200"}, sdk.Decide{
 		Revision: 1,
-		Decision: sdk.DecisionInput{ObjectId: "review", Revision: curRev, Action: sdk.DecisionInputAction("dismiss"), Reason: "Closed"},
+		Decision: sdk.DecisionInput{ObjectId: "review", Revision: curRev, Action: sdk.DecisionInputAction("dismiss")},
 	}, asActor("admin"))
 	if err != nil || dec200.StatusCode() != 200 {
 		t.Fatalf("decideTask 200 failed: %v %+v", err, dec200)
@@ -508,12 +516,12 @@ func TestGeneratedSDKAllRoutesAndOpenAPISchemaConformance(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rate429, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "rk-over"}, sdk.Submission{
+	rate429, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "rk-over"}, publicSubmission(t, sdk.Submission{
 		ObjectId: "review",
 		Kind:     sdk.SubmissionKindReport,
 		Reason:   "Over limit",
 		Evidence: []string{},
-	}, asActor("rate-actor"))
+	}), asActor("rate-actor"))
 	if err != nil || rate429.StatusCode() != 429 {
 		t.Fatalf("expected 429 via SDK, got %v %+v", err, rate429)
 	}

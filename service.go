@@ -89,7 +89,7 @@ func cleanToken(v string, max int) bool {
 	return true
 }
 func validateDecision(d Decision) bool {
-	if !validCategory(d.Category) || !validModerationObjectID(d.ObjectID) || d.Revision < 1 || !slices.Contains([]string{"approve_append", "reject_append", "publish", "reject", "hide", "restore", "delete", "edit", "identity", "dismiss", "feature", "unfeature", "reassign"}, d.Action) || !validReason(d.Reason) {
+	if !validCategory(d.Category) || !validModerationObjectID(d.ObjectID) || d.Revision < 1 || !slices.Contains([]string{"approve_append", "reject_append", "publish", "reject", "hide", "restore", "delete", "edit", "identity", "dismiss", "feature", "unfeature", "reassign"}, d.Action) || (d.Reason != "" && !validReason(d.Reason)) {
 		return false
 	}
 	appendAction := d.Action == "approve_append" || d.Action == "reject_append"
@@ -301,16 +301,16 @@ func allocateTaskID(t Transaction, base string, now time.Time) (string, error) {
 }
 func (s *Service) recordWithView(t Transaction, key, hash, action string, p Principal, task Task, v TaskView) error {
 	result := "success"
-	if action == "decided" {
-		result = "unknown"
-	}
+	var reason string
 	var data *ResultData
 	if action == "decided" {
+		result = "unknown"
+		reason = task.Decision.Action
 		data = resultData(task)
 	}
 	now := s.now()
 	eventID := digest([]string{"event", key, task.ID, action, strconv.FormatInt(task.Revision, 10)})
-	if e := t.Event(Event{Result: result, Data: data, ID: eventID, Type: "moderation." + action + ".v1", Subject: "task/" + task.ID, SchoolID: task.SchoolID, Actor: p.Subject, Revision: task.Revision, At: now}); e != nil {
+	if e := t.Event(Event{Result: result, Reason: reason, Data: data, ID: eventID, Type: "moderation." + action + ".v1", Subject: "task/" + task.ID, SchoolID: task.SchoolID, Actor: p.Subject, Revision: task.Revision, At: now}); e != nil {
 		return e
 	}
 	return t.SaveReplay(key, Replay{Digest: hash, TaskID: task.ID, View: v, Until: now.Add(24 * time.Hour)})
@@ -478,6 +478,9 @@ func (s *Service) Submit(ctx context.Context, p Principal, key string, in Submis
 	if !validCategory(in.Category) {
 		return out, withReason(ErrInput, "invalid_category")
 	}
+	if in.Kind == "review" && in.Reason == "" {
+		in.Reason = "content_review"
+	}
 	if in.AppendID != "" || !keyOK(key) || in.ObjectID == "" || len(in.ObjectID) > 128 || teacherHomepageObjectID(in.ObjectID) || !slices.Contains([]string{"report", "edit_request", "delete_request", "review", "appeal"}, in.Kind) || !validReason(in.Reason) || !textOK(in.ProposedBody, 16000) || len(in.Evidence) > 5 {
 		return out, withReason(ErrInput, "invalid_parameter")
 	}
@@ -636,6 +639,9 @@ func (s *Service) Decide(ctx context.Context, p Principal, id, key string, in De
 	if !keyOK(key) || in.Revision < 1 || !validateDecision(d) {
 		return out, withReason(ErrInput, "invalid_parameter")
 	}
+	if d.Reason == "" {
+		d.Reason = d.Action
+	}
 	d.TeacherIDs = slices.Clone(d.TeacherIDs)
 	slices.Sort(d.TeacherIDs)
 	in.Decision = d
@@ -722,7 +728,7 @@ func (s *Service) Decide(ctx context.Context, p Principal, id, key string, in De
 		task.UpdatedAt = now
 		task.NextAttempt = now
 		if d.Action == "dismiss" {
-			if e = t.Event(Event{Result: "unknown", Data: resultData(task), ID: rk, Type: "moderation.decided.v1", Subject: "task/" + task.ID, SchoolID: task.SchoolID, Actor: p.Subject, Revision: task.Revision, At: now}); e != nil {
+			if e = t.Event(Event{Result: "unknown", Reason: d.Action, Data: resultData(task), ID: rk, Type: "moderation.decided.v1", Subject: "task/" + task.ID, SchoolID: task.SchoolID, Actor: p.Subject, Revision: task.Revision, At: now}); e != nil {
 				return e
 			}
 			task.State = "applied"

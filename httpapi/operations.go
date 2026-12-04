@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	m "github.com/StuHelper/stuhelper-moderation"
+	"github.com/StuHelper/stuhelper-moderation/sdk"
 	"net/http"
 	"strings"
 )
@@ -25,10 +26,14 @@ func (h Handler) batchRoutes(mux *http.ServeMux) {
 			if !ok {
 				return
 			}
-			var in m.BatchRequest
-			if e := decode(w, r, &in); e != nil {
+			var body sdk.BatchRequest
+			if e := decode(w, r, &body); e != nil {
 				respond(w, nil, e)
 				return
+			}
+			in := m.BatchRequest{PreviewToken: body.PreviewToken, Items: make([]m.BatchItem, len(body.Items))}
+			for i, item := range body.Items {
+				in.Items[i] = m.BatchItem{ID: item.Id, Revision: item.Revision, Decision: decisionInput(item.Decision)}
 			}
 			if operation == "batch-preview" {
 				if key := r.Header.Get("Idempotency-Key"); key != "" && !validOptionalHeaderKey(key) {

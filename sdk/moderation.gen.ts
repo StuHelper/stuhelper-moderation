@@ -314,7 +314,7 @@ export interface components {
          *     - `duplicate`：重复内容，与已有内容重复。
          *     - `low_quality`：内容质量低，含无意义、灌水、无法打开或残缺的内容。
          *     - `author_update`：作者要求更新，作者本人要求更正或撤回。
-         *     - `other`：其他，以上未覆盖的情况，必须在 reason 中填写说明。
+         *     - `other`：其他，以上未覆盖的情况。用户提交举报、投诉或申诉时填写具体情况。
          * @enum {string}
          */
         ViolationCategory: "illegal_content" | "pornography" | "gambling_drugs" | "fraud" | "violence_threat" | "minors_harm" | "personal_attack" | "harassment_discrimination" | "defamation_rumor" | "privacy_leak" | "impersonation" | "copyright" | "other_ip" | "academic_integrity" | "leaked_exam" | "fake_review" | "wrong_teacher" | "wrong_info" | "spam" | "malware" | "duplicate" | "low_quality" | "author_update" | "other";
@@ -323,11 +323,11 @@ export interface components {
             /** @enum {string} */
             reason?: "idempotency_mismatch" | "stale_revision" | "task_not_waiting" | "self_review_forbidden" | "insufficient_scope" | "cross_origin_forbidden" | "appeal_not_allowed" | "already_appealed" | "retry_not_allowed" | "submission_rate_limited" | "invalid_category" | "invalid_parameter";
         };
-        /** @description Reports and author requests require an authenticated user; review tasks may only be opened by a moderator in the object school. Appeals require the content owner and a previous applied task; the service verifies the relationship and current eligibility. */
+        /** @description 登录用户提交的举报、编辑申请、删除申请或复核。复核由内容作者提交，须关联已执行且仍符合复核条件的原任务。 */
         Submission: {
             object_id: string;
             /** @enum {string} */
-            kind: "report" | "edit_request" | "delete_request" | "review" | "appeal";
+            kind: "report" | "edit_request" | "delete_request" | "appeal";
             category?: components["schemas"]["ViolationCategory"];
             /** @description 具体说明。必填，不可仅为空白，最多 2000 个 Unicode 字符。选择 other 时在此字段说明具体情况。 */
             reason: string;
@@ -336,6 +336,15 @@ export interface components {
             /** @description Required for appeal; identifies the original applied task. Other request kinds must omit it. */
             previous_task_id?: string;
         };
+        /** @description 具有目标学校管理权限的审核员直接发起内容审核。服务端记录发起人、对象和时间。 */
+        ReviewSubmission: {
+            object_id: string;
+            /** @enum {string} */
+            kind: "review";
+            category?: components["schemas"]["ViolationCategory"];
+            evidence?: string[];
+        };
+        TaskSubmissionInput: components["schemas"]["Submission"] | components["schemas"]["ReviewSubmission"];
         Decision: {
             id: string;
             object_id: string;
@@ -347,6 +356,7 @@ export interface components {
             subject?: string;
             signed?: boolean;
             category?: components["schemas"]["ViolationCategory"];
+            /** @description 历史人工说明或服务端生成的处置代码。 */
             reason: string;
             /** @description Discussion-local public author handle, used instead of a private account ID for identity moderation. */
             author_handle?: string;
@@ -356,8 +366,8 @@ export interface components {
             /** @description 此任务对应的单条追评 ID。追评裁决须与任务一致。 */
             append_id?: string;
         };
+        /** @description 服务端根据当前管理员权限核对目标、动作和修订，自动记录操作者、时间、动作、对象及所选违规分类。 */
         DecisionInput: {
-            id?: string;
             object_id: string;
             /** Format: int64 */
             revision: number;
@@ -369,8 +379,6 @@ export interface components {
             body?: string;
             subject?: string;
             signed?: boolean;
-            /** @description 具体说明。必填，不可仅为空白，最多 2000 个 Unicode 字符。选择 other 时在此字段说明具体情况。 */
-            reason: string;
             /** @description Discussion-local public author handle, used instead of a private account ID for identity moderation. */
             author_handle?: string;
             /** @description 归属更正的显式教师选择。reassign 请求必须提供，空数组表示不指定教师。 */
@@ -743,7 +751,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Submission"];
+                "application/json": components["schemas"]["TaskSubmissionInput"];
             };
         };
         responses: {

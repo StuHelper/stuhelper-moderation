@@ -43,13 +43,13 @@ func TestClosedCategoriesErrorReasonsRetryAfterAndCanAppeal(t *testing.T) {
 
 	// 1. Invalid category rejected with 400 and reason="invalid_category".
 	badCat := sdk.ViolationCategory("unknown_category")
-	badResp, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "bad-cat"}, sdk.Submission{
+	badResp, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "bad-cat"}, publicSubmission(t, sdk.Submission{
 		ObjectId: "review",
 		Kind:     sdk.SubmissionKindReport,
 		Category: &badCat,
 		Reason:   "Test",
 		Evidence: []string{},
-	}, asActor("reporter"))
+	}), asActor("reporter"))
 	if err != nil || badResp.StatusCode() != 400 || badResp.JSON400 == nil || badResp.JSON400.Reason == nil || string(*badResp.JSON400.Reason) != "invalid_category" {
 		t.Fatalf("expected invalid_category 400, got: %v %+v", err, badResp)
 	}
@@ -87,39 +87,39 @@ func TestClosedCategoriesErrorReasonsRetryAfterAndCanAppeal(t *testing.T) {
 	if err != nil || pubView.CanAppeal {
 		t.Fatalf("published task must not be appealable: %+v %v", pubView, err)
 	}
-	appealOnPublished, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "appeal-pub"}, sdk.Submission{
+	appealOnPublished, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "appeal-pub"}, publicSubmission(t, sdk.Submission{
 		ObjectId:       "review",
 		Kind:           sdk.SubmissionKindAppeal,
 		Reason:         "Why appeal approved?",
 		Evidence:       []string{},
 		PreviousTaskId: &pendingTask.ID,
-	}, asActor("author"))
+	}), asActor("author"))
 	if err != nil || appealOnPublished.StatusCode() != 409 || appealOnPublished.JSON409 == nil || appealOnPublished.JSON409.Reason == nil || string(*appealOnPublished.JSON409.Reason) != "appeal_not_allowed" {
 		t.Fatalf("expected appeal_not_allowed 409, got %v %+v", err, appealOnPublished)
 	}
 
 	// 4. Adverse hide decision -> can_appeal == true before appeal, false after first appeal; additional evidence updates the same waiting appeal; appeal task itself has can_appeal == false.
 	catAttack := sdk.ViolationCategory("personal_attack")
-	reportResp, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "rep-1"}, sdk.Submission{
+	reportResp, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "rep-1"}, publicSubmission(t, sdk.Submission{
 		ObjectId: "review",
 		Kind:     sdk.SubmissionKindReport,
 		Category: &catAttack,
 		Reason:   "Abusive remark",
 		Evidence: []string{"Screenshot"},
-	}, asActor("reporter-1"))
+	}), asActor("reporter-1"))
 	if err != nil || reportResp.StatusCode() != 200 || reportResp.JSON200 == nil {
 		t.Fatalf("submit report failed: %v %+v", err, reportResp)
 	}
 	reportID := reportResp.JSON200.Id
 
 	// Idempotency key payload mismatch returns 409 idempotency_mismatch.
-	mismatchResp, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "rep-1"}, sdk.Submission{
+	mismatchResp, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "rep-1"}, publicSubmission(t, sdk.Submission{
 		ObjectId: "review",
 		Kind:     sdk.SubmissionKindReport,
 		Category: &catAttack,
 		Reason:   "Different reason",
 		Evidence: []string{},
-	}, asActor("reporter-1"))
+	}), asActor("reporter-1"))
 	if err != nil || mismatchResp.StatusCode() != 409 || mismatchResp.JSON409 == nil || mismatchResp.JSON409.Reason == nil || string(*mismatchResp.JSON409.Reason) != "idempotency_mismatch" {
 		t.Fatalf("expected idempotency_mismatch 409, got %v %+v", err, mismatchResp)
 	}
@@ -142,14 +142,14 @@ func TestClosedCategoriesErrorReasonsRetryAfterAndCanAppeal(t *testing.T) {
 		t.Fatalf("expected CanAppeal=true on hidden report: %+v %v", beforeAppeal, err)
 	}
 
-	appealResp, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "appeal-1"}, sdk.Submission{
+	appealResp, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "appeal-1"}, publicSubmission(t, sdk.Submission{
 		ObjectId:       "review",
 		Kind:           sdk.SubmissionKindAppeal,
 		Category:       &catAttack,
 		Reason:         "Context was misunderstood",
 		Evidence:       []string{},
 		PreviousTaskId: &reportID,
-	}, asActor("author"))
+	}), asActor("author"))
 	if err != nil || appealResp.StatusCode() != 200 || appealResp.JSON200 == nil {
 		t.Fatalf("appeal submit failed: %v %+v", err, appealResp)
 	}
@@ -160,13 +160,13 @@ func TestClosedCategoriesErrorReasonsRetryAfterAndCanAppeal(t *testing.T) {
 		t.Fatalf("expected CanAppeal=false after appeal created: %+v %v", afterAppeal, err)
 	}
 
-	dupAppealResp, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "appeal-2"}, sdk.Submission{
+	dupAppealResp, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "appeal-2"}, publicSubmission(t, sdk.Submission{
 		ObjectId:       "review",
 		Kind:           sdk.SubmissionKindAppeal,
 		Reason:         "Second appeal on same task",
 		Evidence:       []string{},
 		PreviousTaskId: &reportID,
-	}, asActor("author"))
+	}), asActor("author"))
 	if err != nil || dupAppealResp.StatusCode() != 200 || dupAppealResp.JSON200 == nil || dupAppealResp.JSON200.Id != appealID || dupAppealResp.JSON200.Revision != appealResp.JSON200.Revision+1 || !slices.Contains(dupAppealResp.JSON200.Submission.Evidence, "Second appeal on same task") {
 		t.Fatalf("expected the existing waiting appeal to include the supplement, got %v %+v", err, dupAppealResp)
 	}
@@ -177,7 +177,7 @@ func TestClosedCategoriesErrorReasonsRetryAfterAndCanAppeal(t *testing.T) {
 	c.mu.Unlock()
 	selfRevResp, err := client.DecideTaskWithResponse(ctx, appealID, &sdk.DecideTaskParams{IdempotencyKey: "self-rev"}, sdk.Decide{
 		Revision: dupAppealResp.JSON200.Revision,
-		Decision: sdk.DecisionInput{ObjectId: "review", Revision: curRev, Action: sdk.DecisionInputAction("dismiss"), Reason: "Self review"},
+		Decision: sdk.DecisionInput{ObjectId: "review", Revision: curRev, Action: sdk.DecisionInputAction("dismiss")},
 	}, asActor("admin"))
 	if err != nil || selfRevResp.StatusCode() != 403 || selfRevResp.JSON403 == nil || selfRevResp.JSON403.Reason == nil || string(*selfRevResp.JSON403.Reason) != "self_review_forbidden" {
 		t.Fatalf("expected self_review_forbidden 403, got %v %+v", err, selfRevResp)
@@ -195,10 +195,10 @@ func TestClosedCategoriesErrorReasonsRetryAfterAndCanAppeal(t *testing.T) {
 		t.Fatalf("appeal task itself must never have CanAppeal=true: %+v %v", appealDone, err)
 	}
 
-	completed, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "completed-appeal"}, sdk.Submission{
+	completed, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "completed-appeal"}, publicSubmission(t, sdk.Submission{
 		ObjectId: "review", Kind: sdk.SubmissionKindAppeal, PreviousTaskId: &reportID,
 		Reason: "Additional evidence after the decision", Evidence: []string{},
-	}, asActor("author"))
+	}), asActor("author"))
 	if err != nil || completed.JSON409 == nil || completed.JSON409.Reason == nil || string(*completed.JSON409.Reason) != "already_appealed" {
 		t.Fatal("expected a completed appeal to reject another application", err)
 	}
@@ -217,12 +217,12 @@ func TestClosedCategoriesErrorReasonsRetryAfterAndCanAppeal(t *testing.T) {
 		}
 	}
 	*now = now.Add(15 * time.Second)
-	rateResp, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "flood-11"}, sdk.Submission{
+	rateResp, err := client.SubmitTaskWithResponse(ctx, &sdk.SubmitTaskParams{IdempotencyKey: "flood-11"}, publicSubmission(t, sdk.Submission{
 		ObjectId: "review",
 		Kind:     sdk.SubmissionKindReport,
 		Reason:   "Over quota",
 		Evidence: []string{},
-	}, asActor("flood-user"))
+	}), asActor("flood-user"))
 	if err != nil || rateResp.StatusCode() != 429 || rateResp.JSON429 == nil || rateResp.JSON429.Reason == nil || string(*rateResp.JSON429.Reason) != "submission_rate_limited" {
 		t.Fatalf("expected 429 submission_rate_limited, got %v %+v", err, rateResp)
 	}
